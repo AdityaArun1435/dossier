@@ -220,3 +220,9 @@ test("ALS the company is not ALS the disease", () => {
   assert.equal(trust("https://www.alsglobal.com", ["als"]), "official");
   assert.equal(trust("https://www.afr.com", []), "trusted");
 });
+test("quote pages are dropped, real rival news kept", () => {
+  for (const t of ["Intertek Group PLC (IT1.HM) balance sheet", "Intertek Group PLC (IT1.HM) Options Chain - Yahoo Finance", "SGS SA (0QMI.L) Seasonal Returns Chart - Yahoo Finance", "Eurofins Scientific SE (ERF.PA) Stock Price, News, Quote & History"])
+    assert.ok(!keep("name", t, t.split(" ")[0]), t);
+  assert.ok(keep("name", "Brussels Gives Green Light to EQT's Acquisition of Intertek", "Intertek"));
+  assert.ok(keep("name", "Eurofins Scientific: Director/PDMR Shareholding", "Eurofins Scientific"));
+});
