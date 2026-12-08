@@ -452,7 +452,9 @@ async function fillEarnings(force) {
     finRows = (f.companies || []).map(c => {
       const qq = q.find(x => x.symbol === c.symbol) || {};
       const name = qq.name && !/^\^/.test(qq.name) ? qq.name : c.symbol;
-      const h = c.history || [], L = h[0] || {}, Y = h[4] || null, cur = c.currency || qq.currency;
+      const h = c.history || [], L = h[0] || {}, cur = c.currency || qq.currency;
+      // Year-ago quarter: the one closest to 365 days before the latest, within 45 days.
+      const t0 = Date.parse(L.date), Y = h.slice(1).find(x => Math.abs((t0 - Date.parse(x.date)) / 864e5 - 365) <= 45) || null;
       const rev = L.revenue, ebitda = L.ebitda ?? (L.ebit != null ? null : null);
       const r = {
         symbol: c.symbol, name, cur, date: L.date, ok: !c.error && !!L.date,
@@ -591,6 +593,13 @@ async function getFx() {
   const p = s => (qs.find(q => q.symbol === s) || {}).price;
   return (fx = { INR: p("INR=X") || 90, EUR: p("EURUSD=X") ? 1 / p("EURUSD=X") : 0.9, GBP: p("GBPUSD=X") ? 1 / p("GBPUSD=X") : 0.78 });
 }
+// One row per deal: many outlets report the same deal at the same size.
+function uniqDeals(list) {
+  const seen = new Set();
+  return list.sort((a, b) => b.usd - a.usd || (b.time || 0) - (a.time || 0)).filter(x => {
+    const k = Number(x.usd).toPrecision(3); if (seen.has(k)) return false; seen.add(k); return true;
+  });
+}
 const usd = v => v >= 1e9 ? `$${fmt(v / 1e9, 1)}B` : v >= 1e6 ? `$${fmt(v / 1e6, 0)}M` : `$${fmt(v / 1e3, 0)}K`;
 
 PAGES.deals = () => `
@@ -607,7 +616,7 @@ async function fillDeals(force) {
     const [res, f] = await Promise.all([fetchDesk("deals", force), getFx()]);
     deskCache.deals = res;
     const all = deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) }));
-    const sized = all.filter(x => x.usd).sort((a, b) => b.usd - a.usd).slice(0, 10);
+    const sized = uniqDeals(all.filter(x => x.usd)).slice(0, 10);
     const max = sized.length ? sized[0].usd : 1;
     box.innerHTML = (sized.length ? `<div class="section-title"><h3>Biggest this week</h3></div>
       <ol class="hbars">${sized.map(x => { const i = reg(x); return `<li><div class="hb-t"><a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">${esc(x.title)}</a><span class="meta">${esc(x.source)} · ${esc(timeAgo(x.time))}</span></div>
@@ -765,7 +774,7 @@ async function fillReport() {
       html = await desk("expansion", "Expansions & GCCs", 8) + mini("Team cost index (US = 100)", costData.teamIndex.rows.map(r => [r.c, r.v, String(r.v)]), 100);
     } else if (id === "mna") {
       const [res, f] = await Promise.all([fetchDesk("deals"), getFx()]); deskCache.deals = res;
-      const sized = deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) })).filter(x => x.usd).sort((a, b) => b.usd - a.usd).slice(0, 8);
+      const sized = uniqDeals(deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) })).filter(x => x.usd)).slice(0, 8);
       add("Biggest deals", sized.map(x => `- ${usd(x.usd)}: ${x.title} (${x.source})`));
       html = (sized.length ? mini("Biggest deals this week", sized.map(x => [x.title.slice(0, 38) + "…", x.usd, usd(x.usd)]), sized[0].usd) : "") + await desk("moves", "Leadership moves & deals near you", 6);
     } else if (id === "talent") {

@@ -90,7 +90,7 @@ test("people: parse AI list, keep commas inside brackets, build person searches"
   assert.ok(P.keyPeople(p).includes("PEOPLE:"));
 });
 
-import { keep } from "../assets/desks.js";
+import { keep, dealValue } from "../assets/desks.js";
 test("moves: headline filters keep real moves and drop noise", () => {
   assert.ok(keep("move", "Infosys appoints new CFO as Jayesh Sanghrajka exits", "Infosys"));
   assert.ok(!keep("move", "PepsiCo appoints Jyotsna Kaur as brand lead", "Infosys"));
@@ -149,4 +149,12 @@ test("lab: no shock means no change; rupee fall helps an exporter", () => {
   const sum = inr.lines.reduce((a, l) => a + l[1], 0);
   assert.ok(Math.abs(sum - inr.profitChange) < 1e-9, "lines add up");
   assert.equal(PRESETS.length, 5);
+});
+
+test("talent filter and deal sizes on real headlines", () => {
+  assert.ok(keep("talent", "HSBC Restructuring in Pune: Bank Phasing Out GCC Finance Roles"));
+  assert.ok(!keep("talent", "24% return in 1 year: This small-cap fund beats the category's 3 largest schemes"));
+  assert.ok(keep("talent", "US Department of Labor launches PERM audit amid Indian green card delays"));
+  const v = dealValue("Fortis Healthcare to Acquire Gleneagles India in INR 2,182 Cr Deal", { INR: 92.5 });
+  assert.ok(Math.abs(v - 21820000000 / 92.5) < 1);
 });

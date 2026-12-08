@@ -90,11 +90,11 @@ export function toolSearches(id, p) {
     { q: `"${ind}" acquires`, days: 14, label: `Deals in ${ind}`, must: "deal" },
     { q: `"${ind}" stake`, days: 14, label: `Deals in ${ind}`, must: "deal" }];
   if (id === "talent") return [
-    { q: "layoffs India", days: 7, label: "Layoffs & restructuring" },
-    { q: "hiring freshers India IT", days: 7, label: "Hiring" },
-    { q: "H-1B visa", days: 7, label: "Visas & mobility" },
-    { q: "salary hike 2027 India", days: 14, label: "Pay & attrition" },
-    { q: `"${ind}" talent shortage India`, days: 14, label: `Talent in ${ind}` }];
+    { q: "layoffs India", days: 7, label: "Layoffs & restructuring", must: "talent" },
+    { q: "hiring freshers India IT", days: 7, label: "Hiring", must: "talent" },
+    { q: "H-1B visa", days: 7, label: "Visas & mobility", must: "talent" },
+    { q: "salary hike 2027 India", days: 14, label: "Pay & attrition", must: "talent" },
+    { q: `"${ind}" talent shortage India`, days: 14, label: `Talent in ${ind}`, must: "talent" }];
   if (id === "expansion") return [
     { q: '"global capability centre" India', days: 14, label: "GCC launches", must: "exp" },
     { q: "GCC India opens", days: 14, label: "GCC launches", must: "exp" },
@@ -133,6 +133,7 @@ const LEAD = /\b(appoint\w*|names?|named|elevat\w*|promot\w*|resign\w*|steps? do
 const DEAL = /\b(acquir\w*|buys?|bought|merger|merges?|stake|takeover|to buy)\b/i;
 const FUND = /\b(raises?|raised|secures?) (\$|rs\.?|₹|inr|usd|us\$|€|£|\d)|\b(funding|ipo|series [a-h]|valuation|pre-ipo)\b/i;
 const EXP = /\b(opens?|opened|launch\w*|inaugurat\w*|sets? up|expands?|expansion|new (office|centre|center|campus|facility|plant|hub)|data cent(re|er)s?|gcc|capability cent(re|er)|invests?|investment|to build|breaks ground|commission\w*)\b/i;
+const TALENT = /\b(lay ?offs?|laid off|job cuts?|cuts? \d[\d,]* jobs|hiring|hires?|recruit\w*|jobs?|visas?|h-1b|perm|green card|salar(y|ies)|pay (hike|rise)s?|increments?|attrition|workforce|headcount|employees|staff|talent|freshers?|restructur\w*|roles)\b/i;
 const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost|^list of \d+|stock price|share price|price target/i;
 const BIZ = /\b(partners?(hip)?|deal|wins?|won|signs?|ties? up|collaborat\w*|contract|mou|launch\w*|expands?|opens?)\b/i;
 export function keep(must, title, name) {
@@ -142,6 +143,7 @@ export function keep(must, title, name) {
   if (must === "lead") return LEAD.test(t);
   if (must === "deal") return DEAL.test(t);
   if (must === "fund") return FUND.test(t);
+  if (must === "talent") return TALENT.test(t);
   if (must === "exp") return EXP.test(t) && !/\b(share price|stock|ipo)\b/i.test(t);
   if (must === "move") {
     const word = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b/gi, "").trim().split(/\s+/)[0] || "";
