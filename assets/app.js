@@ -5,6 +5,7 @@ import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf } from "./de
 import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
 import * as LAB from "./lab.js";
+const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india|the|and)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 // ---------- small helpers ----------
 const $ = id => document.getElementById(id);
@@ -101,7 +102,8 @@ async function fetchDesk(id, force) {
   await Promise.all(batches.map(async ([days, ss]) => {
     const qs = ss.map(s => `q=${encodeURIComponent(s.q)}`).join("&");
     try {
-      const data = await getJSON(`/api/news?${qs}&days=${days}&n=${ss.some(s => s.must) ? 20 : 8}`);
+      const own = [profile.company, ...profile.competitors, ...profile.clients_or_partners].map(ownWord).filter(Boolean).join(",");
+      const data = await getJSON(`/api/news?${qs}&days=${days}&n=${ss.some(s => s.must) ? 20 : 8}&own=${encodeURIComponent(own)}`);
       ss.forEach(s => {
         const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
         groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
@@ -212,7 +214,7 @@ function storyLi(it, showDesk, hidden) {
   return `<li class="story"${hidden ? " hidden" : ""}>
     ${showDesk ? `<div class="kicker">${esc(it.deskName || it.label)}</div>` : ""}
     <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a></h4>
-    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
+    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;

@@ -181,3 +181,11 @@ test("names: short or acronym names get industry context and must appear in the 
   assert.ok(!keep("name", "State launches sgs welfare scheme", "SGS"));
   assert.ok(!keep("name", "Siemens expands Pune plant", "Infosys Ltd"));
 });
+
+test("trust: official company sites and government domains", () => {
+  assert.equal(trust("https://www.infosys.com", ["infosys"]), "official");
+  assert.equal(trust("https://blog.tatamotors.com", ["tatamotors"]), "official");
+  assert.equal(trust("https://randomblog.com", ["infosys"]), null);
+  assert.equal(trust("https://www.meity.gov.in"), "trusted");
+  assert.equal(trust("https://tn.nic.in"), "trusted");
+});
