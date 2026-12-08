@@ -29,12 +29,16 @@ export function searches(id, p) {
     case "moves": {
       const people = (p.people || []).slice(0, 10).map(person).filter(x => x.name)
         .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name }));
-      const rivals = p.competitors.length ? `(${or([p.company, ...p.competitors].slice(0, 5))})` : `"${p.company}"`;
-      return [...people,
-        { q: `${rivals} appoints OR appointed OR CEO OR CFO OR resigns OR "steps down"`, days: 14, label: "Leadership at you and your rivals" },
-        { q: `${ind} appointed OR "named CEO" OR "joins as" OR resigns OR "steps down" ${country}`, days: 7, label: "Leadership changes in your industry" },
-        { q: `${ind} acquires OR acquisition OR merger OR "stake in" ${country}`, days: 7, label: "Acquisitions & mergers" },
-        { q: `${ind} raises OR funding OR IPO OR "Series A" OR "Series B" ${country}`, days: 7, label: "Funding & IPOs" }];
+      const firms = [p.company, ...p.competitors].filter(Boolean).slice(0, 5)
+        .map(c => ({ q: `"${c}"`, days: 14, label: "You and your rivals", must: "move", name: c }));
+      const i = `"${ind}"`;
+      return [...people, ...firms,
+        { q: `${i} appointed`, days: 7, label: "Leadership changes in your industry", must: "lead" },
+        { q: `${i} CEO`, days: 7, label: "Leadership changes in your industry", must: "lead" },
+        { q: `${i} acquires`, days: 7, label: "Acquisitions & mergers", must: "deal" },
+        { q: `${i} stake`, days: 7, label: "Acquisitions & mergers", must: "deal" },
+        { q: `${i} raises funding`, days: 7, label: "Funding & IPOs", must: "fund" },
+        { q: `${i} IPO`, days: 7, label: "Funding & IPOs", must: "fund" }];
     }
     case "industry":
       return [{ q: `${ind} ${country}`, days: 3, label: ind },
@@ -56,6 +60,25 @@ export function searches(id, p) {
     default:
       return [];
   }
+}
+
+// Headline filters: Google News matches loosely, so moves only keep headlines that describe a move.
+const LEAD = /\b(appoint\w*|names?|named|elevat\w*|promot\w*|resign\w*|steps? down|quits?|exits?|joins?|hires?|takes? over|succeeds?|new (ceo|cfo|cto|coo|md|chair\w*|head)|to lead|reshuffle)\b/i;
+const DEAL = /\b(acquir\w*|buys?|bought|merger|merges?|stake|takeover|to buy)\b/i;
+const FUND = /\b(raises?|raised|secures?) (\$|rs\.?|₹|inr|usd|us\$|€|£|\d)|\b(funding|ipo|series [a-h]|valuation|pre-ipo)\b/i;
+const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost/i;
+export function keep(must, title, name) {
+  if (!must) return true;
+  const t = String(title || "");
+  if (NOISE.test(t)) return false;
+  if (must === "lead") return LEAD.test(t);
+  if (must === "deal") return DEAL.test(t);
+  if (must === "fund") return FUND.test(t);
+  if (must === "move") {
+    const word = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b/gi, "").trim().split(/\s+/)[0] || "";
+    return (!word || t.toLowerCase().includes(word.toLowerCase())) && (LEAD.test(t) || DEAL.test(t) || FUND.test(t));
+  }
+  return true;
 }
 
 // What the front page mixes together, and how many from each desk.

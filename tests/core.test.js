@@ -85,6 +85,22 @@ test("people: parse AI list, keep commas inside brackets, build person searches"
   const s = searches("moves", p);
   assert.equal(s[0].q, '"A B" X Ltd'); assert.equal(s[1].q, '"C D"'); assert.ok(s[0].person);
   assert.ok(s.some(x => /acquires/.test(x.q)) && s.some(x => /appointed/.test(x.q)));
+  assert.ok(s.every(x => !/ OR /.test(x.q) || x.person), "moves searches avoid OR");
   assert.ok(P.personBrief(p, "A B (X Ltd)").includes("LinkedIn"));
   assert.ok(P.keyPeople(p).includes("PEOPLE:"));
+});
+
+import { keep } from "../assets/desks.js";
+test("moves: headline filters keep real moves and drop noise", () => {
+  assert.ok(keep("move", "Infosys appoints new CFO as Jayesh Sanghrajka exits", "Infosys"));
+  assert.ok(!keep("move", "PepsiCo appoints Jyotsna Kaur as brand lead", "Infosys"));
+  assert.ok(!keep("move", "Infosys Limited (INFY) Stock Price, News, Quote & History", "Infosys"));
+  assert.ok(keep("move", "Siemens Ltd to acquire stake in startup", "Siemens Ltd"));
+  assert.ok(keep("lead", "Brisk Technovision appoints Rajesh Dharira as Managing Director"));
+  assert.ok(!keep("deal", "Manish Chandra Gupta Named Head of Talent Acquisition at Siemens Energy India"));
+  assert.ok(keep("deal", "Sage Acquires Texas IT Lifecycle Firm"));
+  assert.ok(!keep("fund", "LG Energy Cyberattack Raises Risks After Production Stoppage"));
+  assert.ok(keep("fund", "Fintech firm raises ₹200 crore"));
+  assert.ok(keep("fund", "Zepto raises $450 million in Series G funding"));
+  assert.ok(keep(undefined, "anything"));
 });

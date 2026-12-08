@@ -1,7 +1,7 @@
 // Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
 import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials, parsePeople } from "./profile.js";
 import { PROVIDERS, target } from "./providers.js";
-import { DESKS, searches, FRONT_MIX, MARKETS } from "./desks.js";
+import { DESKS, searches, FRONT_MIX, MARKETS, keep } from "./desks.js";
 import * as P from "./prompts.js";
 
 // ---------- small helpers ----------
@@ -72,16 +72,22 @@ async function fetchDesk(id, force) {
   await Promise.all(batches.map(async ([days, ss]) => {
     const qs = ss.map(s => `q=${encodeURIComponent(s.q)}`).join("&");
     try {
-      const data = await getJSON(`/api/news?${qs}&days=${days}&n=8`);
+      const data = await getJSON(`/api/news?${qs}&days=${days}&n=${ss.some(s => s.must) ? 20 : 8}`);
       ss.forEach(s => {
         const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
-        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
+        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
       });
     } catch (e) {
       ss.forEach(s => groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: [], error: "offline" }));
     }
   }));
   groups.sort((a, b) => a.order - b.order);
+  // Searches that share a label become one section, newest first.
+  for (let i = groups.length - 1; i > 0; i--) {
+    const j = groups.findIndex(g => g.label === groups[i].label);
+    if (j < i) { groups[j].items.push(...groups[i].items); groups[j].error = groups[j].error && groups[i].error; groups.splice(i, 1); }
+  }
+  groups.forEach(g => g.items.sort((x, y) => (y.time || 0) - (x.time || 0)));
   // Remove the same story appearing under two searches.
   const seen = new Set();
   groups.forEach(g => { g.items = g.items.filter(i => { const key = i.title.toLowerCase().slice(0, 70); if (seen.has(key)) return false; seen.add(key); return true; }); });
