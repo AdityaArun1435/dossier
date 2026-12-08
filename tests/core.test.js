@@ -195,3 +195,11 @@ test("names: a short first word needs the full name", () => {
   assert.ok(!keep("name", "Nomura initiates coverage on Syrma SGS with Buy", "SGS Pharma Pvt Ltd"));
   assert.ok(!keep("name", "Viasat to deliver satellite ground station services", "SGS Pharma"));
 });
+
+test("ask: random questions get a plain answer; business ones keep headlines", () => {
+  const p = normalise(SAMPLE), items = [{ title: "RBI hikes repo rate", source: "Mint" }];
+  const food = P.ask(p, "What's a good biryani place in Chennai?", items);
+  assert.ok(food.includes("just answer it normally") && !food.includes("RBI hikes repo rate"));
+  const biz = P.ask(p, "How does the rate hike affect our margins?", items);
+  assert.ok(biz.includes("RBI hikes repo rate"));
+});

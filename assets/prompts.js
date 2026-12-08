@@ -100,12 +100,17 @@ Give me a one-page meeting brief:
 If "${who}" is a private individual with little public information, say so and stick to what is publicly and professionally relevant.`;
 }
 
+// Questions about markets, companies, policy or work get today's headlines attached; anything else does not.
+const BIZ = /\b(market|stock|share|nifty|sensex|rupee|inr|dollar|rate|rbi|fed|inflation|gdp|economy|policy|budget|tax|gst|tariff|trade|company|companies|competitor|rival|client|customer|revenue|profit|margin|cost|price|pricing|deal|acquisition|merger|funding|invest|ipo|hire|hiring|talent|salary|layoff|strategy|growth|expansion|expand|gcc|industry|sector|business|board|ceo|cfo|cto|leadership|ai|regulation|risk|supply|demand|export|import|oil|gold)\w*/i;
+export const isBusiness = q => BIZ.test(String(q || ""));
+
 export function ask(p, question, items, d) {
   return `${header(p, d)}
 
 My question: ${question}
 
-Answer it for me specifically, using current information. Lead with the answer in two sentences, then the reasoning with evidence, then what I should do.${headlines(items, 8)}`;
+If my question is about business, markets, my company or my work: answer it for me specifically, using current information. Lead with the answer in two sentences, then the reasoning with evidence, then what I should do.
+If it is not about business or work (for example food, travel, health, sport or general knowledge): just answer it normally and helpfully, and ignore my profile, my lens and the headlines below.${isBusiness(question) ? headlines(items, 8) : ""}`;
 }
 
 export function group(items, d) {
