@@ -137,3 +137,16 @@ test("fundamentals: shape normalises Yahoo timeseries", () => {
   assert.equal(f.history[0].date, "2026-09-30"); assert.equal(f.history[0].revenue, 120); assert.equal(f.history[0].ebitda, 30);
   assert.equal(f.currency, "USD"); assert.equal(shapeFund("Y", {}).error, "no data");
 });
+import { BASE, run, PRESETS } from "../assets/lab.js";
+test("lab: no shock means no change; rupee fall helps an exporter", () => {
+  const z = run(BASE, { fx: 0, oil: 0, bp: 0, demand: 0, wage: 0 });
+  assert.ok(Math.abs(z.profitChange) < 1e-9 && Math.abs(z.marginNew - BASE.margin) < 1e-9);
+  const inr = run(BASE, { fx: 10, oil: 0, bp: 0, demand: 0, wage: 0 });
+  assert.ok(Math.abs(inr.revNew - 515) < 1e-9);
+  assert.ok(inr.profitChange > 0);
+  const debtOnly = run(BASE, { fx: 0, oil: 0, bp: 100, demand: 0, wage: 0 });
+  assert.ok(Math.abs(debtOnly.interest - 0.9) < 1e-9);
+  const sum = inr.lines.reduce((a, l) => a + l[1], 0);
+  assert.ok(Math.abs(sum - inr.profitChange) < 1e-9, "lines add up");
+  assert.equal(PRESETS.length, 5);
+});

@@ -208,3 +208,39 @@ export function expansionBrief(p, items, d) {
 Task: Using this fortnight's expansions, GCC launches and new facilities, tell me where companies like ${p.company} are setting up and why (talent, cost, incentives, clients).
 Compare the top 3 Indian cities and 2 overseas locations for us on talent pool, cost, state incentives and client proximity, with sources. Recommend where we should expand next and what to check before committing.${headlines(items, 16)}`;
 }
+
+export function labBrief(p, b, s, r, name, d) {
+  const f = v => Math.round(v * 10) / 10;
+  return `${header(p, d)}
+
+Task: Stress-test my business against this scenario: "${name}".
+Shock: rupee ${s.fx >= 0 ? "weakens" : "strengthens"} ${Math.abs(s.fx)}%, oil ${s.oil >= 0 ? "+" : ""}${s.oil}%, interest rates ${s.bp >= 0 ? "+" : ""}${s.bp} bp, demand ${s.demand >= 0 ? "+" : ""}${s.demand}%, extra wage rise ${s.wage}%.
+My rough numbers: revenue ₹${b.revenue} crore, EBITDA margin ${b.margin}%, ${b.usdShare}% of revenue in foreign currency; salaries ${b.people}% of costs, imported costs ${b.imported}%, energy and freight ${b.energy}%; ${b.variable}% of costs scale with volume; borrowings ₹${b.debt} crore, ${b.floating}% floating.
+My simple model says: EBITDA changes by ₹${f(r.ebitdaNew - r.ebitda)} crore, margin moves from ${f(r.margin)}% to ${f(r.marginNew)}%, extra interest ₹${f(r.interest)} crore.
+
+1) How likely is this scenario in the next 6 to 12 months, based on current forecasts (with sources)?
+2) What does my simple model miss (second-order effects on clients, competitors, pricing power)?
+3) Give me a hedging and response playbook: what to do now, and the trigger points to act on.`;
+}
+
+export function costBrief(p, c, d) {
+  const rows = c ? c.teamIndex.rows.map(r => `${r.c} ${r.v}`).join(", ") : "";
+  const cities = c ? c.cities.map(x => `${x.c} (rent ${x.rent || "n/a"}, leasing share ${x.lease ?? "n/a"}%, FY27 pay rise ${x.payRise ?? "n/a"}%)`).join("; ") : "";
+  return `${header(p, d)}
+
+Task: Help me decide where to build or grow a team for ${p.company}.
+Reference data (Zinnov team cost index, US = 100): ${rows}.
+Indian cities: ${cities}.
+Check these against the latest reports and update anything stale. Then compare the best 3 locations for us on fully loaded cost, talent depth for our roles, attrition, time zone, incentives and risk. Recommend one, with a phased plan and the numbers I should validate first.`;
+}
+
+export function reportBrief(p, name, text, d) {
+  return `${header(p, d)}
+
+Task: Turn this data into a crisp ${name} for ${p.company}, written for senior readers.
+Structure: a 3-line summary at the top, then sections with clear headings, each ending with "So what for us". Close with decisions needed and owners.
+Verify every figure against its source before using it and flag anything you cannot confirm.
+
+DATA (from Dossier, ${today(d)}):
+${text}`;
+}

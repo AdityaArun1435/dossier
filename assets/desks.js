@@ -20,7 +20,7 @@ export function person(entry) {
 
 // Each search: { q, days, label, person? }
 export function searches(id, p) {
-  if (/^(region-|deals$|expansion$)/.test(id)) return toolSearches(id, p);
+  if (/^(region-|deals$|expansion$|talent$)/.test(id)) return toolSearches(id, p);
   const ind = p.industry || "business";
   const country = p.country || "India";
   switch (id) {
@@ -89,6 +89,12 @@ export function toolSearches(id, p) {
     { q: "raises million Series funding", days: 7, label: "Funding rounds", must: "fund" },
     { q: `"${ind}" acquires`, days: 14, label: `Deals in ${ind}`, must: "deal" },
     { q: `"${ind}" stake`, days: 14, label: `Deals in ${ind}`, must: "deal" }];
+  if (id === "talent") return [
+    { q: "layoffs India", days: 7, label: "Layoffs & restructuring" },
+    { q: "hiring freshers India IT", days: 7, label: "Hiring" },
+    { q: "H-1B visa", days: 7, label: "Visas & mobility" },
+    { q: "salary hike 2027 India", days: 14, label: "Pay & attrition" },
+    { q: `"${ind}" talent shortage India`, days: 14, label: `Talent in ${ind}` }];
   if (id === "expansion") return [
     { q: '"global capability centre" India', days: 14, label: "GCC launches", must: "exp" },
     { q: "GCC India opens", days: 14, label: "GCC launches", must: "exp" },

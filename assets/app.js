@@ -4,6 +4,7 @@ import { PROVIDERS, target } from "./providers.js";
 import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf } from "./desks.js";
 import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
+import * as LAB from "./lab.js";
 
 // ---------- small helpers ----------
 const $ = id => document.getElementById(id);
@@ -36,6 +37,13 @@ function toast(msg, ms = 3200) {
   const t = $("toast"); t.textContent = msg; t.classList.add("on");
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms);
 }
+
+// Activity log: what was opened or sent, kept on this device only.
+const LOGK = "dossier.log.v1";
+function logAct(what) {
+  const l = load(LOGK, []); l.unshift([Date.now(), what]); store(LOGK, l.slice(0, 200));
+}
+const applyMask = () => document.body.classList.toggle("mask", !!prefs.mask);
 
 function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
@@ -133,9 +141,9 @@ async function frontItems(force) {
 }
 
 // ---------- AI hand-off ----------
-let pending = null;
+let pending = null, pendingTitle = "";
 function launch(prompt, title, sub) {
-  pending = prompt;
+  pending = prompt; pendingTitle = title || "";
   const prov = [...PROVIDERS].sort((a, b) => (a.id === prefs.provider ? -1 : b.id === prefs.provider ? 1 : 0));
   openSheet(`
     <h3 id="sheetTitle">${esc(title || "Open in your AI")}</h3>
@@ -152,6 +160,7 @@ function sendTo(id, prompt) {
   if (id === "copy") { toast("Copied. Paste it into any AI app."); return; }
   const t = target(id, prompt);
   prefs.provider = id; savePrefs();
+  logAct(`Sent "${(pendingTitle || "a question").slice(0, 60)}" to ${t.provider.name}`);
   const w = window.open(t.href, "_blank", "noopener");
   if (!w) location.href = t.href;
   toast(t.prefilled ? `Opening ${t.provider.name}. If the box is empty, paste: it's copied.` : `Copied. Paste it into ${t.provider.name} and send.`, 5200);
@@ -168,7 +177,7 @@ function closeSheet() { $("sheet").hidden = true; $("sheetBack").hidden = true; 
 $("sheetBack").addEventListener("click", closeSheet);
 $("sheet").addEventListener("click", e => {
   const b = e.target.closest("[data-prov]");
-  if (b && pending) { const p = pending; closeSheet(); sendTo(b.dataset.prov, p); }
+  if (b && pending) { const p = pending, t = pendingTitle; closeSheet(); pendingTitle = t; sendTo(b.dataset.prov, p); }
 });
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
 
@@ -284,9 +293,15 @@ async function fillFront(force) {
     </article>
     <div class="section-title"><h3>Today's front page</h3><button data-act="refresh">Refresh</button></div>
     <ul class="stories cols">${rest.map(it => storyLi(it, true)).join("")}</ul>
-    <p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. Picked for ${esc(profile.role)} at ${esc(profile.company)}.</p>`;
+    <p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} Ranked for the ${esc(role(profile.lensRole).full)} of ${esc(profile.company)}.</p>`;
 }
 let frontCache = [];
+// How much live data the page is built from right now.
+function liveStats() {
+  const items = Object.keys(memo).filter(k => k.startsWith("desk:")).flatMap(k => deskItems(memo[k]));
+  const srcs = new Set(items.map(i => i.source)), searchesN = Object.keys(memo).filter(k => k.startsWith("desk:")).reduce((n, k) => n + memo[k].groups.length, 0);
+  return items.length ? `Built from ${items.length} live headlines from ${srcs.size} publishers across ${searchesN} searches.` : "";
+}
 
 async function fillStrip(force) {
   const box = $("strip"); if (!box) return;
@@ -315,6 +330,9 @@ const TOOLS = [
   ["world", "Geography", "World Map", "Tap a region for its news, markets and a briefing."],
   ["deals", "M&A", "Deals & Valuations", "This week's biggest acquisitions and funding rounds, by size."],
   ["expansion", "Expansion", "Expansions & GCCs", "New GCCs, offices, plants and data centres, and where they're going."],
+  ["lab", "Scenarios", "Strategy Lab", "Stress-test your P&L: rupee, oil, rates, demand and wages."],
+  ["costs", "Delivery", "Cost Map", "Team cost by country, rents and pay rises by city."],
+  ["reports", "Reports", "Board, CFO, Expansion, M&A, Talent", "Ready-made reports from today's data, with charts."],
   ["week", "Calendar", "Week Ahead", "Dates that will move your week."],
   ["group", "Share", "Group Brief", "A WhatsApp-ready brief to forward."]
 ];
@@ -619,6 +637,148 @@ async function fillExpansion(force) {
   } catch { box.innerHTML = `<p class="empty">Couldn't load expansions right now.</p>`; }
 }
 
+// ---------- strategy lab ----------
+const LABK = "dossier.lab.v1";
+let labB = { ...LAB.BASE, ...load(LABK, {}) }, labS = { ...LAB.PRESETS[0].s }, labName = LAB.PRESETS[0].name;
+const cr = v => `${v < 0 ? "−" : v > 0 ? "+" : ""}₹${fmt(Math.abs(v), Math.abs(v) < 10 ? 1 : 0)} Cr`;
+
+PAGES.lab = () => `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Scenarios</div><h2>Strategy Lab</h2>
+  <p class="lede">Enter your business in rough numbers, pick a shock, and see what happens to your margin. Every assumption is yours to change.</p></div>
+  <div class="strip" id="labLive" aria-label="Live baseline"></div>
+  <div class="section-title"><h3>Shock</h3></div>
+  <div class="chips">${LAB.PRESETS.map(p => `<button class="chip" data-act="preset" data-id="${p.id}" aria-pressed="${labName === p.name}">${esc(p.name)}</button>`).join("")}</div>
+  <form id="labForm" class="lab-grid" novalidate>
+    ${[["fx", "Rupee weakens by (%)"], ["oil", "Oil price change (%)"], ["bp", "Interest rate change (bp)"], ["demand", "Demand change (%)"], ["wage", "Extra wage rise (%)"]].map(([k, l]) =>
+      `<label class="f">${l}<input class="in" type="number" step="any" name="s_${k}" value="${labS[k]}"></label>`).join("")}
+  </form>
+  <div id="labOut"></div>
+  <details class="peek"><summary>Your business (saved on this device)</summary>
+  <form id="labBase" class="lab-grid" novalidate>
+    ${[["revenue", "Annual revenue (₹ crore)"], ["margin", "EBITDA margin (%)"], ["usdShare", "Revenue in foreign currency (%)"], ["people", "Salaries, share of costs (%)"], ["imported", "Imported costs, share of costs (%)"], ["energy", "Energy & freight, share of costs (%)"], ["variable", "Costs that scale with volume (%)"], ["debt", "Borrowings (₹ crore)"], ["floating", "Floating-rate borrowings (%)"]].map(([k, l]) =>
+      `<label class="f">${l}<input class="in" type="number" step="any" name="b_${k}" value="${labB[k]}"></label>`).join("")}
+  </form></details>
+  <div class="btnrow"><button class="btn" data-act="labai">Stress-test this with my AI</button></div>
+  <p class="note">A simple sensitivity model: it moves revenue and each cost line by the shock and holds everything else equal. Use it to size a risk, not as a forecast.</p>${foot()}`;
+
+function renderLab() {
+  const out = $("labOut"); if (!out) return;
+  const r = LAB.run(labB, labS), max = Math.max(...r.lines.map(l => Math.abs(l[1])), 0.01);
+  out.innerHTML = `<div class="lab-res">
+    <div><dt>EBITDA</dt><dd class="num">${cr(r.ebitdaNew - r.ebitda)}</dd><dd class="meta">₹${fmt(r.ebitda, 0)} → ₹${fmt(r.ebitdaNew, 0)} Cr</dd></div>
+    <div><dt>Margin</dt><dd class="num ${r.marginNew < r.margin ? "down" : "up"}">${fmt(r.marginNew, 1)}%</dd><dd class="meta">from ${fmt(r.margin, 1)}% (${r.marginNew >= r.margin ? "+" : "−"}${fmt(Math.abs(r.marginNew - r.margin), 1)} pts)</dd></div>
+    <div><dt>Profit after interest</dt><dd class="num ${r.profitChange < 0 ? "down" : "up"}">${cr(r.profitChange)}</dd><dd class="meta">a year</dd></div></div>
+    <ol class="hbars wf">${r.lines.map(([n, v]) => `<li><div class="hb-b"><span class="hb-l">${esc(n)}</span><i class="${v < 0 ? "neg" : "pos"}" style="width:${(Math.abs(v) / max) * 55}%"></i><b class="${v < 0 ? "down" : v > 0 ? "up" : "meta"}">${cr(v)}</b></div></li>`).join("")}</ol>`;
+}
+async function fillLab() {
+  renderLab();
+  const el = $("labLive");
+  fetchQuotes(["INR=X", "BZ=F", "^NSEI"]).then(qs => {
+    if (!el || !el.isConnected) return;
+    const n = { "INR=X": "USD / INR today", "BZ=F": "Brent today", "^NSEI": "Nifty today" };
+    el.innerHTML = qs.filter(q => q.price != null).map(q => `<div class="tick"><b>${n[q.symbol]}</b><span>${fmt(q.price)}</span> ${chg(q)}</div>`).join("") + `<div class="tick"><b>RBI repo</b><span>${esc((ratesData && ratesData.banks[0].rate) || "6.00%")}</span></div>`;
+  }).catch(() => {});
+}
+
+// ---------- cost map ----------
+let costData = null;
+const CK = "dossier.cost.v1";
+let costIn = { team: 100, usCost: 150000, ...load(CK, {}) };
+PAGES.costs = () => `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Delivery</div><h2>Cost Map</h2>
+  <p class="lede">What a team costs across countries, and how Indian cities compare on rent, pay rises and leasing.</p></div>
+  <div class="btnrow"><button class="btn" data-act="costai">Where should we build our team?</button></div>
+  <div id="costBox">${skeleton(8)}</div>${foot()}`;
+
+async function fillCosts() {
+  const box = $("costBox"); if (!box) return;
+  try {
+    costData = costData || await getJSON("/data/costs.json");
+    const c = costData, ti = c.teamIndex;
+    const teamCost = v => (costIn.team * costIn.usCost * v) / 100;
+    box.innerHTML = `<p class="meta" style="margin-top:12px">Figures checked ${esc(new Date(c.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))}. ${esc(c.note)}</p>
+    <div class="section-title"><h3>Team cost by country</h3></div>
+    <form id="costForm" class="lab-grid" novalidate>
+      <label class="f">Team size<input class="in" type="number" name="team" value="${costIn.team}" min="1"></label>
+      <label class="f">US cost per engineer, fully loaded ($ a year)<input class="in" type="number" name="usCost" value="${costIn.usCost}" min="0"></label></form>
+    <ol class="hbars wf">${ti.rows.map(r => `<li><div class="hb-b"><span class="hb-l">${esc(r.c)}</span><i style="width:${r.v * 0.55}%"></i><b>${usd(teamCost(r.v))}</b><span class="meta">${r.v}</span></div><div class="meta" style="margin-left:120px">${esc(r.note)}</div></li>`).join("")}</ol>
+    <p class="src">${esc(ti.label)}. <a href="${esc(safeUrl(ti.url))}" target="_blank" rel="noopener">${esc(ti.source)}</a>. The US cost per engineer is your assumption.</p>
+    <div class="section-title"><h3>Indian cities</h3></div>
+    ${c.cities.map(x => `<div class="rate"><div class="rate-h"><b>${esc(x.c)}</b><div class="rate-v">${x.rent ? esc(x.rent) : "–"}<small>${x.rent ? esc(x.rentNote || "prime rent") : "rent not reported"}</small></div></div>
+      <dl class="rate-g"><div><dt>Share of leasing</dt><dd>${x.lease != null ? x.lease + "%" : "–"}</dd></div><div><dt>FY27 pay rise</dt><dd>${x.payRise != null ? x.payRise + "%" : "–"}</dd></div><div><dt>Note</dt><dd>${esc(x.note)}</dd></div></dl>
+      <p class="src"><a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener">${esc(x.source)}</a></p></div>`).join("")}
+    <div class="section-title"><h3>${esc(c.payRises.label)}</h3></div>
+    <ol class="hbars wf">${c.payRises.rows.map(([n, v]) => `<li><div class="hb-b"><span class="hb-l">${esc(n)}</span><i style="width:${v * 5}%"></i><b>${v}%</b></div></li>`).join("")}</ol>
+    <p class="src"><a href="${esc(safeUrl(c.payRises.url))}" target="_blank" rel="noopener">${esc(c.payRises.source)}</a></p>
+    <div class="section-title"><h3>Worth knowing</h3></div>
+    <ul class="stories">${c.facts.map(f => `<li class="story"><h4>${esc(f.t)}</h4><p class="src"><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${esc(f.source)}</a></p></li>`).join("")}</ul>`;
+  } catch { box.innerHTML = `<p class="empty">Couldn't load the cost map.</p>`; }
+}
+
+// ---------- reports ----------
+const REPORTS = {
+  board: { name: "Board Report", who: "the board", blurb: "The week in one page: what moved, markets, rates, deals and your next moves." },
+  cfo: { name: "CFO Report", who: "the CFO", blurb: "Rates, currency, markets, peer results and a stress test." },
+  expansion: { name: "Expansion Report", who: "the expansion committee", blurb: "Where companies are setting up, what it costs, and the options." },
+  mna: { name: "M&A Report", who: "the corporate development team", blurb: "The biggest deals, leadership moves and what they signal." },
+  talent: { name: "Talent Report", who: "the CHRO", blurb: "Layoffs, hiring, visas, pay rises and where talent is cheaper." }
+};
+let reportId = "board", reportText = "";
+
+PAGES.reports = () => `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Reports</div><h2>${esc(REPORTS[reportId].name)}</h2>
+  <p class="lede">${esc(REPORTS[reportId].blurb)} Built from today's live data for ${esc(profile.company)}.</p></div>
+  <div class="chips">${Object.entries(REPORTS).map(([k, r]) => `<button class="chip" data-act="report" data-id="${k}" aria-pressed="${reportId === k}">${esc(r.name.replace(" Report", ""))}</button>`).join("")}</div>
+  <div class="btnrow"><button class="btn" data-act="reportai">Write this up for ${esc(REPORTS[reportId].who)}</button><button class="btn ghost small" data-act="reportcopy">Copy as text</button></div>
+  <article class="report" id="reportBox">${skeleton(10)}</article>${foot()}`;
+
+const mini = (title, rows, max) => `<div class="section-title"><h3>${esc(title)}</h3></div><ol class="hbars wf">${rows.map(([n, v, label]) => `<li><div class="hb-b"><span class="hb-l">${esc(n)}</span><i class="${v < 0 ? "neg" : ""}" style="width:${Math.min(Math.abs(v) / (max || 1), 1) * 55}%"></i><b>${esc(label)}</b></div></li>`).join("")}</ol>`;
+const headList = (title, items, n = 5) => `<div class="section-title"><h3>${esc(title)}</h3></div>${items.length ? `<ul class="stories">${items.slice(0, n).map(it => storyLi(it, !!it.deskName)).join("")}</ul>` : `<p class="empty">Nothing new.</p>`}`;
+
+async function fillReport() {
+  const box = $("reportBox"); if (!box) return;
+  const id = reportId, text = [`${REPORTS[id].name}, ${profile.company}, ${P.today()}`];
+  const add = (h, lines) => { text.push("", h.toUpperCase(), ...lines); };
+  let html = "";
+  try {
+    const mk = await fetchQuotes(MARKETS.map(m => m[0])).catch(() => []);
+    const mkRows = MARKETS.map(([s, n]) => { const q = mk.find(x => x.symbol === s) || {}; return [n, q.pct || 0, q.price != null ? `${fmt(q.price)} (${q.pct >= 0 ? "+" : ""}${fmt(q.pct || 0)}%)` : "–"]; });
+    const markets = () => { add("Markets", mkRows.map(r => `- ${r[0]}: ${r[2]}`)); return mini("Markets today (% change)", mkRows, Math.max(...mkRows.map(r => Math.abs(r[1])), 0.5)); };
+    const rates = async () => { ratesData = ratesData || await getJSON("/data/rates.json"); add("Central banks", ratesData.banks.map(b => `- ${b.short} ${b.rate}: ${b.last}; next ${b.next}`));
+      return `<div class="section-title"><h3>Central banks</h3></div><dl class="kv">${ratesData.banks.map(b => `<div><dt>${esc(b.short)}</dt><dd class="num">${esc(b.rate)}</dd><dd class="meta">${esc(b.last)} · next ${esc(b.next)}</dd></div>`).join("")}</dl>`; };
+    const desk = async (d, title, n) => { const r = await fetchDesk(d).catch(() => ({ groups: [] })); deskCache[d] = r; const it = deskItems(r).sort((a, b) => (b.time || 0) - (a.time || 0)); add(title, it.slice(0, n).map(i => `- ${i.title} (${i.source})`)); return headList(title, it, n); };
+    if (id === "board") {
+      const front = frontCache.length ? frontCache : await frontItems().catch(() => []); frontCache = front;
+      add("What moved", front.slice(0, 8).map(i => `- ${i.title} (${i.source})`));
+      html = headList("What moved", front, 8) + markets() + await rates() + await desk("moves", "Leadership & deals", 5);
+    } else if (id === "cfo") {
+      ratesData = ratesData || await getJSON("/data/rates.json");
+      const lab = LAB.run(labB, labS);
+      add("Stress test", [`- ${labName}: EBITDA ${cr(lab.ebitdaNew - lab.ebitda)}, margin ${fmt(lab.margin, 1)}% → ${fmt(lab.marginNew, 1)}%`]);
+      html = await rates() + markets() + `<div class="section-title"><h3>Stress test: ${esc(labName)}</h3><a href="#lab">Change</a></div><p class="lede">EBITDA ${cr(lab.ebitdaNew - lab.ebitda)} a year; margin ${fmt(lab.margin, 1)}% → ${fmt(lab.marginNew, 1)}%.</p>` + await desk("india", "Economy & policy", 5);
+    } else if (id === "expansion") {
+      costData = costData || await getJSON("/data/costs.json");
+      add("Team cost index (US = 100)", costData.teamIndex.rows.map(r => `- ${r.c}: ${r.v}`));
+      html = await desk("expansion", "Expansions & GCCs", 8) + mini("Team cost index (US = 100)", costData.teamIndex.rows.map(r => [r.c, r.v, String(r.v)]), 100);
+    } else if (id === "mna") {
+      const [res, f] = await Promise.all([fetchDesk("deals"), getFx()]); deskCache.deals = res;
+      const sized = deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) })).filter(x => x.usd).sort((a, b) => b.usd - a.usd).slice(0, 8);
+      add("Biggest deals", sized.map(x => `- ${usd(x.usd)}: ${x.title} (${x.source})`));
+      html = (sized.length ? mini("Biggest deals this week", sized.map(x => [x.title.slice(0, 38) + "…", x.usd, usd(x.usd)]), sized[0].usd) : "") + await desk("moves", "Leadership moves & deals near you", 6);
+    } else if (id === "talent") {
+      costData = costData || await getJSON("/data/costs.json");
+      add("Pay rises 2027", costData.payRises.rows.map(([n, v]) => `- ${n}: ${v}%`));
+      html = await desk("talent", "Talent news", 10) + mini("2027 pay rises (%)", costData.payRises.rows.map(([n, v]) => [n, v, v + "%"]), 12);
+    }
+    if (reportId !== id || !$("reportBox")) return;
+    reportText = text.join("\n");
+    box.innerHTML = `<p class="meta">Prepared ${esc(P.today())} for the ${esc(role(profile.lensRole).full)}, ${esc(profile.company)}.</p>` + html;
+  } catch { box.innerHTML = `<p class="empty">Couldn't build this report right now. <button class="linkbtn" data-act="refresh">Try again</button></p>`; }
+}
+
 PAGES.prep = () => `
   <div class="page-head"><div class="kicker">Meeting Prep</div><h2>Walk in knowing more</h2>
   <p class="lede">Name a company or person. Your AI builds a one-page brief: recent news, their priorities, talking points and sharp questions.</p></div>
@@ -667,9 +827,13 @@ PAGES.profile = () => `
   <div class="pick" role="group" aria-label="Your lens" style="margin-top:10px">${ROLES.map(r => `<button data-act="picklens" data-id="${r.id}" aria-pressed="${profile.lensRole === r.id}" title="${esc(r.full)}">${esc(r.name)}</button>`).join("")}</div>
   <div class="section-title"><h3>Your AI app</h3></div>
   <div class="pick" role="group" aria-label="AI app" style="margin-top:12px">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div>
+  <div class="section-title"><h3>Presenting</h3></div>
+  <label class="toggle"><input type="checkbox" data-act="mask" ${prefs.mask ? "checked" : ""}> <span>Hide figures on screen (blurs numbers until you turn it off)</span></label>
   <div class="section-title"><h3>Default brief length</h3></div><div style="margin-top:12px">${lenSeg()}</div>
   <div class="section-title"><h3>What Dossier knows</h3></div>
   ${editForm()}
+  <div class="section-title"><h3>Your activity on this device</h3><button data-act="clearlog">Clear</button></div>
+  <ol class="log">${load(LOGK, []).slice(0, 25).map(([t, w]) => `<li><span class="meta">${esc(new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span> ${esc(w)}</li>`).join("") || `<li class="meta">Nothing yet.</li>`}</ol>
   <div class="section-title"><h3>Start again</h3></div>
   <div class="btnrow" style="margin-top:12px"><a class="btn ghost" href="#setup">Redo from LinkedIn</a><button class="btn ghost" data-act="clear">Clear my data</button></div>
   ${install()}${foot()}`;
@@ -700,7 +864,7 @@ function go() {
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
   view.innerHTML = `<div class="page">${html}</div>`;
-  const tab = r.startsWith("desk-") || ["week", "group", "earnings", "rates", "world", "deals", "expansion"].includes(r) ? "desks" : r;
+  const tab = r.startsWith("desk-") || ["week", "group", "earnings", "rates", "world", "deals", "expansion", "lab", "costs", "reports"].includes(r) ? "desks" : r;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("tabs").hidden = !profile || r === "setup" || r === "manual";
   $("avatar").hidden = !profile;
@@ -708,6 +872,8 @@ function go() {
   $("mastEdition").textContent = profile ? `${profile.city} edition · for ${profile.role}` : "Private morning brief";
   document.title = r === "front" || r === "setup" ? "Dossier · Your private morning brief" : `Dossier · ${(view.querySelector("h2") || {}).textContent || ""}`;
   scrollTo(0, 0);
+  applyMask();
+  if (profile && r !== "setup") logAct(`Opened ${(view.querySelector("h2") || {}).textContent || r}`);
   if (r === "front") fillFront();
   if (r.startsWith("desk-")) fillDesk(r.slice(5));
   if (r === "earnings") fillEarnings();
@@ -715,6 +881,9 @@ function go() {
   if (r === "world") { drawMap(); fillRegion(); }
   if (r === "deals") fillDeals();
   if (r === "expansion") fillExpansion();
+  if (r === "lab") fillLab();
+  if (r === "costs") fillCosts();
+  if (r === "reports") fillReport();
   if (r === "markets") { fillQuotes($("mBench"), MARKETS); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
 }
 
@@ -755,12 +924,21 @@ view.addEventListener("click", e => {
   else if (a === "ratesai") launch(P.ratesBrief(profile, (ratesData ? ratesData.banks : []).map(b => `${b.bank}: ${b.measure} ${b.rate}, last move ${b.last}, next meeting ${b.next} (${b.source})`)), "Rates, explained for you");
   else if (a === "dealsai") launch(P.dealsBrief(profile, forPrompt(deskCache.deals ? deskItems(deskCache.deals) : [])), "Deals, explained for you");
   else if (a === "expai") launch(P.expansionBrief(profile, forPrompt(deskCache.expansion ? deskItems(deskCache.expansion) : [])), "Where to expand next");
+  else if (a === "mask") { prefs.mask = b.checked; savePrefs(); applyMask(); toast(prefs.mask ? "Figures hidden." : "Figures shown."); }
+  else if (a === "clearlog") { store(LOGK, []); go(); }
+  else if (a === "preset") { const pr = LAB.PRESETS.find(x => x.id === b.dataset.id); labS = { ...pr.s }; labName = pr.name; go(); }
+  else if (a === "labai") launch(P.labBrief(profile, labB, labS, LAB.run(labB, labS), labName), "Stress test, explained");
+  else if (a === "costai") launch(P.costBrief(profile, costData), "Where to build your team");
+  else if (a === "report") { reportId = b.dataset.id; go(); }
+  else if (a === "reportai") launch(P.reportBrief(profile, REPORTS[reportId].name, reportText), REPORTS[reportId].name);
+  else if (a === "reportcopy") { copyText(reportText); toast("Report copied as text."); logAct(`Copied ${REPORTS[reportId].name}`); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
   else if (a === "refresh") {
     if (route === "front") { $("frontNews").innerHTML = skeleton(6); fillFront(true); }
     else if (route.startsWith("desk-")) { $("deskNews").innerHTML = skeleton(6); fillDesk(route.slice(5), true); }
     else if (route === "world") fillRegion(true);
+    else if (route === "reports") { $("reportBox").innerHTML = skeleton(10); Object.keys(memo).forEach(k => delete memo[k]); fillReport(); }
     else if (route === "deals") { $("dealsBox").innerHTML = skeleton(8); fillDeals(true); }
     else if (route === "expansion") { $("expBox").innerHTML = skeleton(8); fillExpansion(true); }
     else if (route === "earnings") { $("finBox").innerHTML = skeleton(6); fillEarnings(true); }
@@ -809,6 +987,16 @@ view.addEventListener("submit", e => {
     setProfile(p); toast("Saved."); nav(route === "manual" ? "#front" : "#profile");
   }
 });
+
+view.addEventListener("input", e => {
+  const f = e.target.form; if (!f) return;
+  const v = parseFloat(e.target.value); if (!isFinite(v)) return;
+  const k = e.target.name;
+  if (f.id === "labForm") { labS[k.slice(2)] = v; labName = "Custom scenario"; view.querySelectorAll("[data-act=preset]").forEach(x => x.setAttribute("aria-pressed", "false")); renderLab(); }
+  else if (f.id === "labBase") { labB[k.slice(2)] = v; store(LABK, labB); renderLab(); }
+  else if (f.id === "costForm") { costIn[k] = v; store(CK, costIn); clearTimeout(costT); costT = setTimeout(fillCosts, 400); }
+});
+let costT;
 
 $("avatar").addEventListener("click", () => (location.hash = "#profile"));
 addEventListener("hashchange", () => { closeSheet(); go(); });

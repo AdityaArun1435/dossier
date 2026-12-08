@@ -1,0 +1,40 @@
+{
+  "updated": "2026-12-08",
+  "note": "Reference figures from published reports, each with its source and date. Refreshed monthly.",
+  "teamIndex": {
+    "label": "Cost of a 100-engineer team, US = 100",
+    "rows": [
+      { "c": "United States", "v": 100, "note": "Baseline" },
+      { "c": "Canada", "v": 74, "note": "0–3 hours from US time zones" },
+      { "c": "Poland", "v": 57, "note": "EU hub; AI CoEs of 100–300" },
+      { "c": "Mexico", "v": 46, "note": "Nearshore; US time zone" },
+      { "c": "India", "v": 43, "note": "36% in 2022; only India and China staff AI CoEs at 1,000+" }
+    ],
+    "source": "Zinnov CoE Hotspots 2026", "url": "https://zinnov.com/?p=85755"
+  },
+  "locationScore": {
+    "label": "CoE location score (Zinnov, out of 10)",
+    "rows": [["India", 8.3], ["Canada", 7.4], ["China", 7.1], ["Mexico", 6.7], ["Poland", 6.3]],
+    "source": "Zinnov CoE Hotspots 2026", "url": "https://zinnov.com/?p=85755"
+  },
+  "cities": [
+    { "c": "Bengaluru", "rent": "₹2,015", "rentNote": "prime, per sq ft a year, +11.5% YoY", "lease": 33.4, "payRise": 10.5, "note": "Largest leasing share; vacancy 13.4%", "source": "Knight Frank via Business Standard, 16 Nov 2026", "url": "https://www.business-standard.com/s/2gAABWm" },
+    { "c": "Hyderabad", "rent": null, "lease": 19.6, "payRise": 9.6, "note": "Leasing up 47% YoY in Jan–Sep; most new supply", "source": "Colliers via Construction World, Q3 2026", "url": "https://www.constructionworld.in/amp/latest-construction-news/real-estate-news/india-office-leasing-rises-7--to-54.4-mn-sq-ft/97909" },
+    { "c": "Delhi NCR", "rent": "₹4,428", "rentNote": "prime, per sq ft a year", "lease": 18.1, "payRise": 10.25, "note": "Highest prime rent; Gurugram pay close to Bengaluru", "source": "Knight Frank via Business Standard, 16 Nov 2026", "url": "https://www.business-standard.com/s/2gAABWm" },
+    { "c": "Mumbai", "rent": "₹4,111", "rentNote": "prime, per sq ft a year", "lease": 12.4, "payRise": null, "note": "BFSI-heavy; vacancy 15.2%", "source": "Knight Frank via Business Standard, 16 Nov 2026", "url": "https://www.business-standard.com/s/2gAABWm" },
+    { "c": "Pune", "rent": null, "lease": null, "payRise": 9.6, "note": "Talent cost 20–30% below Bengaluru; GCCs take ~65% of leasing", "source": "Wisemonk, 3 Jun 2026", "url": "https://www.wisemonk.io/blogs/india-cost-to-talent-advantage" },
+    { "c": "Chennai", "rent": null, "lease": null, "payRise": 9.7, "note": "Highest FY27 increment forecast among metros", "source": "Deccan Herald on FY27 increments", "url": "https://www.deccanherald.com/business/india-inc-to-dole-out-salary-hikes-of-up-to-102-across-industries-in-fy27-report-4032528" }
+  ],
+  "payRises": {
+    "label": "2027 pay rises by sector, India (%)",
+    "rows": [["NBFCs", 10.1], ["Energy", 9.9], ["Real estate & infra", 9.8], ["India average", 9.1], ["IT services", 6.6]],
+    "source": "Aon via SightsInPlus, 17 Oct 2026", "url": "https://www.sightsinplus.com/news/survey-report/it-services-firms-projected-to-see-lowest-salary-hikes-at-6-6-in-2027-aon/"
+  },
+  "facts": [
+    { "t": "Software engineers average ₹8.93 lakh a year in India; juniors ₹5.48 lakh, seniors ₹12.97 lakh, principals ₹16.52 lakh.", "source": "Indeed India, 23 Nov 2026", "url": "https://in.indeed.com/salaries/software-engineer-Salaries" },
+    { "t": "India office gross leasing hit a record 61.06M sq ft in January–September 2026.", "source": "JLL India, Q3 2026", "url": "https://www.jll.com/en-in/newsroom/indias-office-gross-leasing-hits-a-record" },
+    { "t": "GCCs leased 9.1M sq ft in Q3, 42% of all office leasing.", "source": "Cushman & Wakefield via Construction World, Q3 2026", "url": "https://www.constructionworld.in/amp/latest-construction-news/real-estate-news/india-office-absorption-rises-26-per-cent-in-q3/98792" },
+    { "t": "India hosts 2,117 GCCs with 2.36M staff, including 250,000+ AI/ML professionals.", "source": "Zinnov, 11 May 2026", "url": "https://zinnov.com/?p=32403" },
+    { "t": "62% of Indian companies budget raises above 9%; attrition has risen to 18%.", "source": "Aon via People Matters, Oct 2026", "url": "https://www.peoplematters.in/news/business/indian-companies-project-91percent-salary-hikes-in-2027-up-from-9percent-in-2026-52751" }
+  ]
+}
