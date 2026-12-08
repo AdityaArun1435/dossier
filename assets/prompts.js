@@ -1,5 +1,6 @@
 // Every prompt Dossier hands to the reader's AI app. Pure functions so they can be tested.
 import { summary } from "./profile.js";
+import { role } from "./roles.js";
 
 export const LENGTHS = {
   quick: { label: "2 min", words: 250, items: 5 },
@@ -18,8 +19,10 @@ const RULES = `Rules:
 - Always end with "Sources" listing the links you used.`;
 
 function header(p, d) {
+  const r = role(p.lensRole);
   return `You are my private chief of staff. Today is ${today(d)}.
 About me: ${summary(p)}
+My lens: read everything as a ${r.full}. I care most about ${r.cares}.
 
 ${RULES}`;
 }
@@ -153,4 +156,24 @@ Check that each person is in that role today.
 For each: one line on why they matter to me.
 Then on the last line, give the list again in exactly this format so I can paste it into my app:
 PEOPLE: Name (Company), Name (Company), Name (Company)`;
+}
+
+export function nextMoves(p, items, d) {
+  return `${header(p, d)}
+
+Task: Based on what moved this week, give me my 5 next moves as ${role(p.lensRole).full} of ${p.company}.
+Each move: one bold line saying what to do, then one line on the development that triggers it (with source and date), then who in my team should own it.
+Rank by impact and urgency. No generic advice: every move must tie to something that actually happened.${headlines(items, 14)}`;
+}
+
+export function earnings(p, rows, d) {
+  const lines = rows.map(r => `- ${r.name}: ${r.text}`).join("\n");
+  return `${header(p, d)}
+
+Task: Explain the latest quarterly results below for me.
+Figures from Yahoo Finance, latest reported quarter:
+${lines}
+
+Check them against the companies' own filings or results releases and correct anything that differs.
+Then: who is winning and why, the margin story, what management said about the next quarter, and what this means for ${p.company}. End with 3 actions for me.`;
 }

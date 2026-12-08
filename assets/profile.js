@@ -1,4 +1,5 @@
 // Profile: what Dossier knows about the reader. Stored only on their device.
+import { ROLES, guessRole } from "./roles.js";
 
 export const KEY = "dossier.profile.v1";
 export const PREFS = "dossier.prefs.v1";
@@ -50,6 +51,7 @@ export function normalise(raw) {
   p.people = p.people.slice(0, 10);
   p.stock_tickers = p.stock_tickers.filter(t => /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(t)).slice(0, 8);
   if (!p.country) p.country = "India";
+  p.lensRole = raw && ROLES.some(r => r.id === raw.lensRole) ? raw.lensRole : guessRole(p.role);
   if (raw && raw.sample) p.sample = true;
   return p;
 }

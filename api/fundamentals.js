@@ -46,16 +46,7 @@ async function one(sym) {
   } catch { return { symbol: sym, error: "fetch failed" }; } finally { clearTimeout(timer); }
 }
 
-async function raw(sym) {
-  const now = Math.floor(Date.now() / 1000);
-  const url = `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(sym)}?type=${TYPES.join(",")}&period1=${now - 86400 * 600}&period2=${now}`;
-  const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" } });
-  const j = await r.json();
-  return (j.timeseries.result || []).map(x => ({ meta: x.meta, keys: Object.keys(x), n: (x[x.meta.type[0]] || []).length }));
-}
-
 export default async function handler(req, res) {
-  if (req.query.debug) return res.status(200).json(await raw(String(req.query.s)).catch(e => ({ e: String(e) })));
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "GET only" }); }
   const syms = [...new Set(String(req.query.s || "").split(",").map(s => s.trim()).filter(s => OK.test(s)))].slice(0, 12);
   if (!syms.length) return res.status(400).json({ error: "Add symbols as s=A,B" });

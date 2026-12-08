@@ -1,7 +1,8 @@
 // Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
 import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials, parsePeople } from "./profile.js";
 import { PROVIDERS, target } from "./providers.js";
-import { DESKS, searches, FRONT_MIX, MARKETS, keep } from "./desks.js";
+import { DESKS, searches, MARKETS, keep } from "./desks.js";
+import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
 
 // ---------- small helpers ----------
@@ -110,9 +111,10 @@ const forPrompt = items => items.map(i => ({ ...i, when: timeAgo(i.time) }));
 
 // Front page: take the freshest few from each desk, in a fixed editorial order.
 async function frontItems(force) {
-  const all = await Promise.all(FRONT_MIX.map(([id]) => fetchDesk(id, force).catch(() => ({ groups: [] }))));
+  const MIX = frontMix(profile.lensRole);
+  const all = await Promise.all(MIX.map(([id]) => fetchDesk(id, force).catch(() => ({ groups: [] }))));
   const out = [], seen = new Set();
-  FRONT_MIX.forEach(([id, n], i) => {
+  MIX.forEach(([id, n], i) => {
     const desk = DESKS.find(d => d.id === id);
     let picked = 0;
     // Round-robin across a desk's searches so one company does not take every slot.
@@ -246,9 +248,10 @@ PAGES.front = () => {
   return `
   ${profile.sample ? `<p class="meta">You're viewing a sample profile<span class="sample-flag">Sample</span> <a href="#setup" class="linkbtn">Set up yours</a></p>` : ""}
   <div class="briefbar">
-    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving around ${esc(profile.company)} today.</p>
+    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving around ${esc(profile.company)} today, ranked for a ${esc(role(profile.lensRole).name)}.</p>
     ${lenSeg()}
     <button class="btn block" data-act="brief">Brief me in ${esc(L.label.toLowerCase() === "deep dive" ? "depth" : L.label)}</button>
+    <button class="btn ghost block" style="margin-top:8px" data-act="nextmoves">My next moves as ${esc(role(profile.lensRole).name)}</button>
   </div>
   <div class="strip" id="strip" aria-label="Markets">${MARKETS.slice(0, 5).map(([, n]) => `<div class="tick"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("")}</div>
   <div id="frontNews">${skeleton(6)}</div>
@@ -301,10 +304,16 @@ PAGES.desks = () => `
   <div class="page-head"><div class="kicker">Desks</div><h2>Every corner of your world</h2>
   <p class="lede">Each desk is searched fresh when you open it, tuned to your profile.</p></div>
   <ul class="desklist">
-    ${DESKS.map(d => `<li><a href="#desk-${d.id}"><span class="kicker">${esc(d.kicker)}</span><b>${esc(d.name === "My City" ? `${profile.city}` : d.name)}</b><small>${esc(d.id === "company" ? `${profile.company} and ${profile.competitors.length || "your"} rivals` : d.blurb)}</small><i aria-hidden="true">→</i></a></li>`).join("")}
-    <li><a href="#week"><span class="kicker">Calendar</span><b>Week Ahead</b><small>Dates that will move your week.</small><i aria-hidden="true">→</i></a></li>
-    <li><a href="#group"><span class="kicker">Share</span><b>Group Brief</b><small>A WhatsApp-ready brief to forward.</small><i aria-hidden="true">→</i></a></li>
-  </ul>${foot()}`;
+    ${[...DESKS].sort((x, y) => role(profile.lensRole).desks.indexOf(x.id) - role(profile.lensRole).desks.indexOf(y.id)).map(d => `<li><a href="#desk-${d.id}"><span class="kicker">${esc(d.kicker)}</span><b>${esc(d.name === "My City" ? `${profile.city}` : d.name)}</b><small>${esc(d.id === "company" ? `${profile.company} and ${profile.competitors.length || "your"} rivals` : d.blurb)}</small><i aria-hidden="true">→</i></a></li>`).join("")}
+  </ul>
+  <div class="section-title"><h3>Tools</h3></div>
+  <ul class="desklist">${TOOLS.map(t => `<li><a href="#${t[0]}"><span class="kicker">${esc(t[1])}</span><b>${esc(t[2])}</b><small>${esc(t[3])}</small><i aria-hidden="true">→</i></a></li>`).join("")}</ul>${foot()}`;
+
+const TOOLS = [
+  ["earnings", "Results", "Company Financials", "Revenue, EBITDA, margins and growth, latest quarter."],
+  ["week", "Calendar", "Week Ahead", "Dates that will move your week."],
+  ["group", "Share", "Group Brief", "A WhatsApp-ready brief to forward."]
+];
 
 function deskPage(id) {
   const d = DESKS.find(x => x.id === id);
@@ -371,6 +380,90 @@ async function fillQuotes(box, list, force, compact) {
   } catch { if (box.isConnected) box.innerHTML = `<p class="empty">Market data is unavailable right now.</p>`; }
 }
 
+// ---------- company financials ----------
+const BELLWETHERS = ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "LT.NS", "BHARTIARTL.NS", "MSFT", "NVDA", "AAPL", "AMZN", "GOOGL", "META"];
+let finSet = "mine", finSort = "growth", finRows = [];
+
+function money(v, cur) {
+  if (v == null || !isFinite(v)) return "–";
+  const neg = v < 0, a = Math.abs(v);
+  let s;
+  if (cur === "INR") s = a >= 1e7 ? `₹${fmt(a / 1e7, a >= 1e11 ? 0 : 0)} Cr` : `₹${fmt(a, 0)}`;
+  else { const sym = cur === "USD" ? "$" : cur === "EUR" ? "€" : cur === "GBP" ? "£" : (cur ? cur + " " : "");
+    s = a >= 1e9 ? `${sym}${fmt(a / 1e9, 1)}B` : a >= 1e6 ? `${sym}${fmt(a / 1e6, 0)}M` : `${sym}${fmt(a, 0)}`; }
+  return neg ? `−${s}` : s;
+}
+const pctTxt = v => v == null || !isFinite(v) ? "–" : `${fmt(v, 1)}%`;
+const qLabel = d => { const t = new Date(d + "T00:00:00Z"); return isNaN(t) ? d : `Quarter to ${t.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}`; };
+
+function bars(vals, cur) {
+  const v = vals.filter(x => x != null); if (v.length < 2) return "";
+  const max = Math.max(...v.map(Math.abs)) || 1, w = 120, h = 34, bw = w / vals.length - 4;
+  return `<svg class="bars" viewBox="0 0 ${w} ${h}" role="img" aria-label="Revenue, last ${vals.length} quarters">${vals.map((x, i) => x == null ? "" :
+    `<rect x="${i * (bw + 4)}" y="${h - (Math.abs(x) / max) * (h - 2)}" width="${bw}" height="${(Math.abs(x) / max) * (h - 2)}" rx="2" fill="${i === vals.length - 1 ? "var(--accent)" : "var(--rule2)"}"><title>${money(x, cur)}</title></rect>`).join("")}</svg>`;
+}
+
+function finTickers() {
+  if (finSet === "bell" || !profile.stock_tickers.length) return BELLWETHERS;
+  return profile.stock_tickers;
+}
+
+PAGES.earnings = () => `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Results</div><h2>Company Financials</h2>
+  <p class="lede">Latest reported quarter: revenue, EBITDA, margins and growth, straight from the filings data.</p></div>
+  <div class="seg" role="group" aria-label="Which companies" style="margin-top:16px">
+    <button data-act="finset" data-set="mine" aria-pressed="${finSet === "mine" && profile.stock_tickers.length > 0}" ${profile.stock_tickers.length ? "" : "disabled"}>You &amp; rivals</button>
+    <button data-act="finset" data-set="bell" aria-pressed="${finSet === "bell" || !profile.stock_tickers.length}">Bellwethers</button></div>
+  ${profile.stock_tickers.length ? "" : `<p class="meta">Add your company's and rivals' tickers in <a href="#profile" class="linkbtn">Profile</a> to compare yourselves.</p>`}
+  <div class="seg" role="group" aria-label="Sort by" style="margin-top:4px">
+    ${[["growth", "Growth"], ["net", "Net %"], ["ebitda", "EBITDA %"], ["size", "Size"]].map(([k, l]) => `<button data-act="finsort" data-sort="${k}" aria-pressed="${finSort === k}">${l}</button>`).join("")}</div>
+  <div class="btnrow"><button class="btn" data-act="finai">Explain these results for me</button></div>
+  <div id="finBox" style="margin-top:8px">${skeleton(6)}</div>
+  <p class="note">Figures from Yahoo Finance's fundamentals data, as reported in each company's latest quarter. Some companies report in a different currency from their share listing. Growth is year on year. Margins are calculated here from the reported figures.</p>${foot()}`;
+
+async function fillEarnings(force) {
+  const box = $("finBox"); if (!box) return;
+  const syms = finTickers();
+  try {
+    const [f, q] = await Promise.all([getJSON(`/api/fundamentals?s=${encodeURIComponent(syms.join(","))}`), fetchQuotes(syms, force).catch(() => [])]);
+    finRows = (f.companies || []).map(c => {
+      const qq = q.find(x => x.symbol === c.symbol) || {};
+      const name = qq.name && !/^\^/.test(qq.name) ? qq.name : c.symbol;
+      const h = c.history || [], L = h[0] || {}, Y = h[4] || null, cur = c.currency || qq.currency;
+      const rev = L.revenue, ebitda = L.ebitda ?? (L.ebit != null ? null : null);
+      const r = {
+        symbol: c.symbol, name, cur, date: L.date, ok: !c.error && !!L.date,
+        rev, ebitda, op: L.operatingIncome ?? L.ebit, net: L.netIncome,
+        growth: rev != null && Y && Y.revenue ? ((rev - Y.revenue) / Math.abs(Y.revenue)) * 100 : null,
+        em: rev && ebitda != null ? (ebitda / rev) * 100 : null,
+        om: rev && (L.operatingIncome ?? L.ebit) != null ? ((L.operatingIncome ?? L.ebit) / rev) * 100 : null,
+        nm: rev && L.netIncome != null ? (L.netIncome / rev) * 100 : null,
+        trend: [...h].reverse().map(x => x.revenue)
+      };
+      r.text = `${qLabel(r.date)}: revenue ${money(r.rev, cur)} (${pctTxt(r.growth)} YoY), EBITDA ${money(r.ebitda, cur)} (${pctTxt(r.em)} margin), operating margin ${pctTxt(r.om)}, net profit ${money(r.net, cur)} (${pctTxt(r.nm)} margin)`;
+      return r;
+    });
+    renderFin();
+  } catch { box.innerHTML = `<p class="empty">Results data is unavailable right now. <button class="linkbtn" data-act="refresh">Try again</button></p>`; }
+}
+
+function renderFin() {
+  const box = $("finBox"); if (!box) return;
+  const key = { growth: "growth", net: "nm", ebitda: "em", size: "rev" }[finSort];
+  const rows = [...finRows].sort((a, b) => (b.ok - a.ok) || ((b[key] ?? -Infinity) - (a[key] ?? -Infinity)));
+  view.querySelectorAll("[data-act=finsort]").forEach(x => x.setAttribute("aria-pressed", x.dataset.sort === finSort));
+  box.innerHTML = rows.map(r => !r.ok ? `<div class="fin"><div class="fin-h"><b>${esc(r.name)}</b><span class="meta">${esc(r.symbol)} · no results data</span></div></div>` : `
+    <div class="fin">
+      <div class="fin-h"><div><b>${esc(r.name)}</b><div class="meta">${esc(qLabel(r.date))} · ${esc(r.cur || "")}</div></div>${bars(r.trend, r.cur)}</div>
+      <dl class="fin-g">
+        <div><dt>Revenue</dt><dd class="num">${money(r.rev, r.cur)}</dd><dd class="${r.growth == null ? "meta" : r.growth >= 0 ? "up" : "down"}">${r.growth == null ? "–" : (r.growth >= 0 ? "▲ " : "▼ ") + pctTxt(Math.abs(r.growth))} YoY</dd></div>
+        <div><dt>EBITDA</dt><dd class="num">${money(r.ebitda, r.cur)}</dd><dd class="meta">${pctTxt(r.em)} margin</dd></div>
+        <div><dt>Operating</dt><dd class="num">${money(r.op, r.cur)}</dd><dd class="meta">${pctTxt(r.om)} margin</dd></div>
+        <div><dt>Net profit</dt><dd class="num ${r.net < 0 ? "down" : ""}">${money(r.net, r.cur)}</dd><dd class="meta">${pctTxt(r.nm)} margin</dd></div>
+      </dl></div>`).join("") || `<p class="empty">No companies to show.</p>`;
+}
+
 PAGES.prep = () => `
   <div class="page-head"><div class="kicker">Meeting Prep</div><h2>Walk in knowing more</h2>
   <p class="lede">Name a company or person. Your AI builds a one-page brief: recent news, their priorities, talking points and sharp questions.</p></div>
@@ -414,6 +507,9 @@ PAGES.group = () => `
 PAGES.profile = () => `
   <div class="page-head"><div class="kicker">Profile</div><h2>${esc(profile.name)}${profile.sample ? `<span class="sample-flag">Sample</span>` : ""}</h2>
   <p class="lede">${esc(profile.role)}, ${esc(profile.company)} · ${esc(profile.city)}</p></div>
+  <div class="section-title"><h3>Your lens</h3></div>
+  <p class="meta" style="margin-top:8px">Decides what comes first and how advice is framed. Guessed from your title; change it any time.</p>
+  <div class="pick" role="group" aria-label="Your lens" style="margin-top:10px">${ROLES.map(r => `<button data-act="picklens" data-id="${r.id}" aria-pressed="${profile.lensRole === r.id}" title="${esc(r.full)}">${esc(r.name)}</button>`).join("")}</div>
   <div class="section-title"><h3>Your AI app</h3></div>
   <div class="pick" role="group" aria-label="AI app" style="margin-top:12px">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div>
   <div class="section-title"><h3>Default brief length</h3></div><div style="margin-top:12px">${lenSeg()}</div>
@@ -449,7 +545,7 @@ function go() {
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
   view.innerHTML = `<div class="page">${html}</div>`;
-  const tab = r.startsWith("desk-") || r === "week" || r === "group" ? "desks" : r;
+  const tab = r.startsWith("desk-") || ["week", "group", "earnings"].includes(r) ? "desks" : r;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("tabs").hidden = !profile || r === "setup" || r === "manual";
   $("avatar").hidden = !profile;
@@ -459,6 +555,7 @@ function go() {
   scrollTo(0, 0);
   if (r === "front") fillFront();
   if (r.startsWith("desk-")) fillDesk(r.slice(5));
+  if (r === "earnings") fillEarnings();
   if (r === "markets") { fillQuotes($("mBench"), MARKETS); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
 }
 
@@ -489,11 +586,17 @@ view.addEventListener("click", e => {
   else if (a === "person") launch(P.personBrief(profile, b.dataset.who), `What ${b.dataset.who.split(" (")[0]} has been up to`);
   else if (a === "keypeople") launch(P.keyPeople(profile), "Who to follow in your field", "Your AI lists the people who matter to you. Copy its PEOPLE line back here.");
   else if (a === "rmperson") { const ppl = [...(profile.people || [])]; ppl.splice(+b.dataset.i, 1); setProfile({ ...profile, people: ppl }); go(); toast("Removed."); }
+  else if (a === "picklens") { setProfile({ ...profile, lensRole: b.dataset.id }); go(); toast(`Lens set to ${role(b.dataset.id).full}.`); }
+  else if (a === "nextmoves") launch(P.nextMoves(profile, forPrompt(frontCache)), `Your next moves as ${role(profile.lensRole).name}`);
+  else if (a === "finset") { finSet = b.dataset.set; go(); }
+  else if (a === "finsort") { finSort = b.dataset.sort; renderFin(); }
+  else if (a === "finai") launch(P.earnings(profile, finRows.filter(r => r.ok).map(r => ({ name: r.name, text: r.text }))), "Results, explained");
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
   else if (a === "refresh") {
     if (route === "front") { $("frontNews").innerHTML = skeleton(6); fillFront(true); }
     else if (route.startsWith("desk-")) { $("deskNews").innerHTML = skeleton(6); fillDesk(route.slice(5), true); }
+    else if (route === "earnings") { $("finBox").innerHTML = skeleton(6); fillEarnings(true); }
     else if (route === "markets") { fillQuotes($("mBench"), MARKETS, true); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), true, true); }
     toast("Refreshing…", 1500);
   }

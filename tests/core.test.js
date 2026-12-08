@@ -109,3 +109,31 @@ test("moves: headline filters keep real moves and drop noise", () => {
   assert.ok(!keep("deal", "List of 21 Acquisitions by TCS (Dec 2026)"));
   assert.ok(!keep("lead", "OnePlus Pad Go 2r Launching in India on December 9"));
 });
+
+import { guessRole, frontMix, ROLES } from "../assets/roles.js";
+import { shapeFund } from "../api/fundamentals.js";
+test("roles: guess lens from LinkedIn titles", () => {
+  assert.equal(guessRole("Founder & CEO"), "ceo");
+  assert.equal(guessRole("Co-founder"), "founder");
+  assert.equal(guessRole("Chief Financial Officer"), "cfo");
+  assert.equal(guessRole("Managing Director"), "md");
+  assert.equal(guessRole("Chairman of the Board"), "chair");
+  assert.equal(guessRole("VP Sales, APAC"), "cro");
+  assert.equal(guessRole("Head of Marketing"), "cmo");
+  assert.equal(guessRole("CTO"), "cto");
+  assert.equal(guessRole("Something else"), "ceo");
+  assert.equal(ROLES.length, 9);
+  assert.deepEqual(frontMix("cfo")[0], ["india", 3]);
+  assert.equal(normalise({ ...SAMPLE, lensRole: "cto" }).lensRole, "cto");
+  assert.equal(normalise({ ...SAMPLE, lensRole: "bogus", role: "CFO" }).lensRole, "cfo");
+  assert.ok(P.brief(normalise({ ...SAMPLE, role: "CFO" }), []).includes("Chief Financial Officer"));
+});
+test("fundamentals: shape normalises Yahoo timeseries", () => {
+  const j = { timeseries: { result: [
+    { meta: { type: ["quarterlyOperatingRevenue"] }, quarterlyOperatingRevenue: [{ asOfDate: "2026-06-30", currencyCode: "USD", reportedValue: { raw: 100 } }, { asOfDate: "2026-09-30", currencyCode: "USD", reportedValue: { raw: 120 } }] },
+    { meta: { type: ["quarterlyNormalizedEBITDA"] }, quarterlyNormalizedEBITDA: [{ asOfDate: "2026-09-30", reportedValue: { raw: 30 } }] },
+    { meta: { type: ["quarterlyTotalRevenue"] } } ] } };
+  const f = shapeFund("X", j);
+  assert.equal(f.history[0].date, "2026-09-30"); assert.equal(f.history[0].revenue, 120); assert.equal(f.history[0].ebitda, 30);
+  assert.equal(f.currency, "USD"); assert.equal(shapeFund("Y", {}).error, "no data");
+});
