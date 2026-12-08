@@ -189,3 +189,9 @@ test("trust: official company sites and government domains", () => {
   assert.equal(trust("https://www.meity.gov.in"), "trusted");
   assert.equal(trust("https://tn.nic.in"), "trusted");
 });
+
+test("names: a short first word needs the full name", () => {
+  assert.ok(keep("name", "SGS Pharma posts record quarter", "SGS Pharma Pvt Ltd"));
+  assert.ok(!keep("name", "Nomura initiates coverage on Syrma SGS with Buy", "SGS Pharma Pvt Ltd"));
+  assert.ok(!keep("name", "Viasat to deliver satellite ground station services", "SGS Pharma"));
+});

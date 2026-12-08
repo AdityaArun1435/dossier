@@ -159,8 +159,15 @@ export function keep(must, title, name) {
   if (must === "talent") return TALENT.test(t);
   if (must === "exp") return EXP.test(t) && !/\b(share price|stock|ipo)\b/i.test(t);
   if (must === "name") {
-    const word = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b\.?/gi, "").trim().split(/\s+/)[0] || "";
+    const words = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b\.?/gi, "").trim().split(/\s+/).filter(Boolean);
+    const word = words[0] || "";
     if (!word) return true;
+    // A short first word ("SGS Pharma") must appear as the full name, so "Syrma SGS" does not count.
+    if (words.length > 1 && ambiguous(word)) {
+      const phrase = words.slice(0, 2).join(" ").toLowerCase();
+      const lt = t.toLowerCase(), at = lt.indexOf(phrase);
+      return at >= 0 && (at === 0 || !/[a-z]/.test(lt[at - 1]));
+    }
     // Acronyms must match in capitals as a whole word; other names match case-insensitively.
     return /^[A-Z&.]{2,6}$/.test(word) ? new RegExp(`(^|[^A-Za-z])${word.replace(/[.&]/g, "\\$&")}([^A-Za-z]|$)`).test(t) : t.toLowerCase().includes(word.toLowerCase());
   }
