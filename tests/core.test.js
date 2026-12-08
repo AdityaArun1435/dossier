@@ -103,4 +103,9 @@ test("moves: headline filters keep real moves and drop noise", () => {
   assert.ok(keep("fund", "Fintech firm raises ₹200 crore"));
   assert.ok(keep("fund", "Zepto raises $450 million in Series G funding"));
   assert.ok(keep(undefined, "anything"));
+  assert.ok(keep("move", "Infosys enters strategic partnership with TITAN Group for AI-led digital transformation", "Infosys"));
+  assert.ok(!keep("move", "Infosys Share Price Gains Nearly 7% in Three Sessions", "Infosys"));
+  assert.ok(keep("lead", "Accenture Removes Americas CEO John Walsh"));
+  assert.ok(!keep("deal", "List of 21 Acquisitions by TCS (Dec 2026)"));
+  assert.ok(!keep("lead", "OnePlus Pad Go 2r Launching in India on December 9"));
 });

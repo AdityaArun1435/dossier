@@ -63,10 +63,11 @@ export function searches(id, p) {
 }
 
 // Headline filters: Google News matches loosely, so moves only keep headlines that describe a move.
-const LEAD = /\b(appoint\w*|names?|named|elevat\w*|promot\w*|resign\w*|steps? down|quits?|exits?|joins?|hires?|takes? over|succeeds?|new (ceo|cfo|cto|coo|md|chair\w*|head)|to lead|reshuffle)\b/i;
+const LEAD = /\b(appoint\w*|names?|named|elevat\w*|promot\w*|resign\w*|steps? down|quits?|exits?|joins?|hires?|takes? over|succeeds?|new (ceo|cfo|cto|coo|md|chair\w*|head)|to lead|reshuffle|removes?|ousted|sacked|fired|management change|top deck)\b/i;
 const DEAL = /\b(acquir\w*|buys?|bought|merger|merges?|stake|takeover|to buy)\b/i;
 const FUND = /\b(raises?|raised|secures?) (\$|rs\.?|₹|inr|usd|us\$|€|£|\d)|\b(funding|ipo|series [a-h]|valuation|pre-ipo)\b/i;
-const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost/i;
+const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost|^list of \d+|stock price|share price|price target/i;
+const BIZ = /\b(partners?(hip)?|deal|wins?|won|signs?|ties? up|collaborat\w*|contract|mou|launch\w*|expands?|opens?)\b/i;
 export function keep(must, title, name) {
   if (!must) return true;
   const t = String(title || "");
@@ -76,7 +77,7 @@ export function keep(must, title, name) {
   if (must === "fund") return FUND.test(t);
   if (must === "move") {
     const word = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b/gi, "").trim().split(/\s+/)[0] || "";
-    return (!word || t.toLowerCase().includes(word.toLowerCase())) && (LEAD.test(t) || DEAL.test(t) || FUND.test(t));
+    return (!word || t.toLowerCase().includes(word.toLowerCase())) && (LEAD.test(t) || DEAL.test(t) || FUND.test(t) || BIZ.test(t));
   }
   return true;
 }
