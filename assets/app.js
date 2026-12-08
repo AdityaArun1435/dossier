@@ -1,5 +1,5 @@
 // Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
-import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials } from "./profile.js";
+import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials, parsePeople } from "./profile.js";
 import { PROVIDERS, target } from "./providers.js";
 import { DESKS, searches, FRONT_MIX, MARKETS } from "./desks.js";
 import * as P from "./prompts.js";
@@ -67,16 +67,18 @@ async function fetchDesk(id, force) {
   const byDays = {};
   list.forEach(s => (byDays[s.days] = byDays[s.days] || []).push(s));
   const groups = [];
-  await Promise.all(Object.entries(byDays).map(async ([days, ss]) => {
+  const batches = [];
+  Object.entries(byDays).forEach(([days, ss]) => { for (let i = 0; i < ss.length; i += 8) batches.push([days, ss.slice(i, i + 8)]); });
+  await Promise.all(batches.map(async ([days, ss]) => {
     const qs = ss.map(s => `q=${encodeURIComponent(s.q)}`).join("&");
     try {
       const data = await getJSON(`/api/news?${qs}&days=${days}&n=8`);
       ss.forEach(s => {
         const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
-        groups.push({ label: s.label, order: list.indexOf(s), items: (r ? r.items : []).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
+        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
       });
     } catch (e) {
-      ss.forEach(s => groups.push({ label: s.label, order: list.indexOf(s), items: [], error: "offline" }));
+      ss.forEach(s => groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: [], error: "offline" }));
     }
   }));
   groups.sort((a, b) => a.order - b.order);
@@ -308,7 +310,21 @@ function deskPage(id) {
   <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="desk" data-id="${id}">Brief me on this desk</button>
   ${id === "company" ? `<button class="btn ghost" data-act="compare">Compare us</button>` : ""}</div>
   ${id === "company" && profile.stock_tickers.length ? `<div id="deskQuotes" style="margin-top:18px"></div>` : ""}
+  ${id === "moves" ? peopleBlock() : ""}
   <div id="deskNews">${skeleton(6)}</div>${foot()}`;
+}
+
+function peopleBlock() {
+  const ppl = profile.people || [];
+  return `<div class="section-title"><h3>People you follow</h3><button data-act="keypeople">Who should I follow?</button></div>
+  ${ppl.length ? `<ul class="people">${ppl.map((x, i) => `<li><button class="pname" data-act="person" data-who="${esc(x)}">${esc(x)}</button><button class="px" data-act="rmperson" data-i="${i}" aria-label="Stop following ${esc(x)}">×</button></li>`).join("")}</ul>`
+    : `<p class="empty">You're not following anyone yet. Tap <b>Who should I follow?</b> and your AI will suggest the people who matter in your field.</p>`}
+  <form id="peopleForm" novalidate>
+    <label class="f" for="addPeople">Add people, or paste your AI's list</label>
+    <textarea class="in" id="addPeople" style="min-height:70px" placeholder="e.g. Nikhil Kamath (Zerodha), Radhika Gupta (Edelweiss AMC)"></textarea>
+    <div class="err" id="peopleErr" role="alert"></div>
+    <button class="btn small" style="margin-top:10px" type="submit">Add to my list</button>
+  </form>`;
 }
 
 async function fillDesk(id, force) {
@@ -319,9 +335,9 @@ async function fillDesk(id, force) {
   if (!$("deskNews")) return;
   deskCache[id] = res;
   box.innerHTML = res.groups.map(g => `
-    <div class="section-title"><h3>${esc(g.label)}</h3></div>
-    ${g.items.length ? `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= 4)).join("")}</ul>${g.items.length > 4 ? `<button class="linkbtn" data-act="more">Show ${g.items.length - 4} more</button>` : ""}`
-      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : "Nothing new here in the last few days."}</p>`}`).join("")
+    <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
+    ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
+      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : g.person ? "No news about them this month. Tap <b>What are they up to?</b> for a wider search." : "Nothing new here in the last few days."}</p>`}`).join("")
     + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
 const deskCache = {};
@@ -464,6 +480,9 @@ view.addEventListener("click", e => {
     const lines = lastQuotes.filter(q => q.price != null).map(q => `${q.name || q.symbol}: ${fmt(q.price)} (${q.pct == null ? "n/a" : (q.pct >= 0 ? "+" : "") + fmt(q.pct) + "%"})`).join("; ");
     launch(P.ask(profile, `Explain today's markets for me: what moved, why, and what it means for ${profile.company}. My screen shows: ${lines || "no data loaded"}.`, []), "Today's markets, explained");
   }
+  else if (a === "person") launch(P.personBrief(profile, b.dataset.who), `What ${b.dataset.who.split(" (")[0]} has been up to`);
+  else if (a === "keypeople") launch(P.keyPeople(profile), "Who to follow in your field", "Your AI lists the people who matter to you. Copy its PEOPLE line back here.");
+  else if (a === "rmperson") { const ppl = [...(profile.people || [])]; ppl.splice(+b.dataset.i, 1); setProfile({ ...profile, people: ppl }); go(); toast("Removed."); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
   else if (a === "refresh") {
@@ -501,6 +520,12 @@ view.addEventListener("submit", e => {
     if (!q) { $("askErr").textContent = "Type a question first."; $("q").focus(); return; }
     $("askErr").textContent = "";
     launch(P.ask(profile, q, forPrompt(frontCache)), "Your question");
+  } else if (f.id === "peopleForm") {
+    const add = parsePeople($("addPeople").value);
+    if (!add.length) { $("peopleErr").textContent = "Add at least one name, like: Radhika Gupta (Edelweiss AMC)."; return; }
+    const have = new Set((profile.people || []).map(x => x.toLowerCase()));
+    const ppl = [...(profile.people || []), ...add.filter(x => !have.has(x.toLowerCase()))].slice(0, 10);
+    setProfile({ ...profile, people: ppl }); go(); toast(`Following ${ppl.length} ${ppl.length === 1 ? "person" : "people"}.`);
   } else if (f.id === "editForm") {
     const raw = {}; FIELDS.forEach(([k]) => (raw[k] = f.elements[k].value));
     const p = normalise(raw); const m = missing(p);

@@ -196,3 +196,10 @@ details.peek pre{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,monospa
 .install{margin-top:28px;border:1px dashed var(--rule2);border-radius:14px;padding:14px;font-size:14px;color:var(--ink2)}
 .install b{color:var(--ink)}
 .foot{margin-top:36px;padding-top:14px;border-top:1px solid var(--rule);font-size:12px;color:var(--mute);line-height:1.6}
+
+/* People you follow */
+.people{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.people li{display:flex;align-items:center;border:1px solid var(--rule2);border-radius:999px;background:var(--card);overflow:hidden}
+.people .pname{border:0;background:none;padding:8px 4px 8px 14px;font-size:14px;font-weight:500;text-align:left;min-height:40px}
+.people .px{border:0;background:none;padding:8px 12px;color:var(--mute);font-size:17px;min-height:40px}
+.people .px:hover{color:var(--down)}

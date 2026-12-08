@@ -44,7 +44,7 @@ test("profile: clear errors for missing or broken cards", () => {
 });
 test("profile: setup prompt asks for every field", () => {
   const s = setupPrompt();
-  for (const k of ["name", "role", "company", "industry", "competitors", "city", "stock_tickers", "focus"]) assert.ok(s.includes(`"${k}"`), k);
+  for (const k of ["name", "role", "company", "industry", "competitors", "people", "city", "stock_tickers", "focus"]) assert.ok(s.includes(`"${k}"`), k);
 });
 test("providers: prefill where supported, home + copy where not or too long", () => {
   assert.equal(target("chatgpt", "hi").href, "https://chatgpt.com/?q=hi");
@@ -73,5 +73,18 @@ test("prompts: personalised, sourced, sized under URL limit for quick brief", ()
   assert.ok(P.group(items).includes("1,300 characters"));
   assert.ok(!P.group(items).includes(p.company), "group brief stays general");
   assert.ok(summary(p).includes("Competitors:"));
-  assert.equal(P.suggestions(p).length, 5);
+  assert.equal(P.suggestions(p).length, 6);
+});
+import { parsePeople } from "../assets/profile.js";
+import { person } from "../assets/desks.js";
+test("people: parse AI list, keep commas inside brackets, build person searches", () => {
+  const reply = "1. **Radhika Gupta** — CEO\n...\nPEOPLE: Radhika Gupta (Edelweiss AMC), Nikhil Kamath (Zerodha, True Beacon), Falguni Nayar (Nykaa)";
+  assert.deepEqual(parsePeople(reply), ["Radhika Gupta (Edelweiss AMC)", "Nikhil Kamath (Zerodha, True Beacon)", "Falguni Nayar (Nykaa)"]);
+  assert.deepEqual(person("Nikhil Kamath (Zerodha, True Beacon)"), { name: "Nikhil Kamath", org: "Zerodha, True Beacon" });
+  const p = normalise({ ...SAMPLE, people: "A B (X Ltd), C D" });
+  const s = searches("moves", p);
+  assert.equal(s[0].q, '"A B" X Ltd'); assert.equal(s[1].q, '"C D"'); assert.ok(s[0].person);
+  assert.ok(s.some(x => /acquires/.test(x.q)) && s.some(x => /appointed/.test(x.q)));
+  assert.ok(P.personBrief(p, "A B (X Ltd)").includes("LinkedIn"));
+  assert.ok(P.keyPeople(p).includes("PEOPLE:"));
 });

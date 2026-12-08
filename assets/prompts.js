@@ -128,7 +128,29 @@ export function suggestions(p) {
     `What does the latest RBI or Fed move mean for ${p.company}?`,
     `Which of my competitors is gaining ground right now, and why?`,
     `What should I raise at my next leadership meeting?`,
+    `Which leadership changes or deals in ${p.industry} this month matter most to me?`,
     `Which AI shifts in ${p.industry} should I act on this quarter?`,
     `What are the biggest risks to ${p.company} over the next 6 months?`
   ];
+}
+
+export function personBrief(p, who, d) {
+  return `${header(p, d)}
+
+Task: What has ${who} been up to recently?
+Search the web, including news, interviews, company announcements and their public LinkedIn activity if your search can reach it.
+Cover the last 90 days: role changes, deals, investments, hires, public statements, posts or interviews, and the themes they keep returning to.
+Then tell me: what this signals about their company's direction, how it could affect ${p.company}, and one good reason or angle for me to reach out to them, if any.
+If there are several people with this name, say which one you mean and why. Stick to their professional life.`;
+}
+
+export function keyPeople(p, d) {
+  return `${header(p, d)}
+
+Task: Who are the 8 most relevant people for me to follow in my field right now?
+Include: leaders of my competitors (${p.competitors.join(", ") || "identify them"}), leaders at key clients or partners, regulators or industry body heads in ${p.industry}, and rising founders who could disrupt us.
+Check that each person is in that role today.
+For each: one line on why they matter to me.
+Then on the last line, give the list again in exactly this format so I can paste it into my app:
+PEOPLE: Name (Company), Name (Company), Name (Company)`;
 }

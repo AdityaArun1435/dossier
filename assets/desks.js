@@ -4,6 +4,7 @@ const or = arr => arr.filter(Boolean).map(s => (/\s/.test(s) ? `"${s}"` : s)).jo
 
 export const DESKS = [
   { id: "company", name: "My Company & Rivals", kicker: "Watchlist", blurb: "Your company and the competitors you track." },
+  { id: "moves", name: "Industry Moves", kicker: "People & Deals", blurb: "Appointments, exits, deals and the people who shape your field." },
   { id: "industry", name: "My Industry", kicker: "Sector", blurb: "Trends, deals and rules shaping your sector." },
   { id: "india", name: "India Desk", kicker: "Economy & Policy", blurb: "RBI, budget, tax and policy moves." },
   { id: "world", name: "World Desk", kicker: "Geopolitics & Markets", blurb: "The global picture: rates, trade, conflict." },
@@ -11,7 +12,13 @@ export const DESKS = [
   { id: "city", name: "My City", kicker: "Local", blurb: "Business, infrastructure and events near you." }
 ];
 
-// Each search: { q, days, label }
+// "Ravi Kumar (Acme Ltd)" -> { name: "Ravi Kumar", org: "Acme Ltd" }
+export function person(entry) {
+  const m = String(entry || "").match(/^\s*([^()]+?)\s*(?:\(([^()]*)\))?\s*$/);
+  return m ? { name: m[1].trim(), org: (m[2] || "").trim() } : { name: String(entry || "").trim(), org: "" };
+}
+
+// Each search: { q, days, label, person? }
 export function searches(id, p) {
   const ind = p.industry || "business";
   const country = p.country || "India";
@@ -19,6 +26,16 @@ export function searches(id, p) {
     case "company":
       return [{ q: `"${p.company}"`, days: 14, label: p.company },
         ...p.competitors.slice(0, 5).map(c => ({ q: `"${c}"`, days: 7, label: c }))];
+    case "moves": {
+      const people = (p.people || []).slice(0, 10).map(person).filter(x => x.name)
+        .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name }));
+      const rivals = p.competitors.length ? `(${or([p.company, ...p.competitors].slice(0, 5))})` : `"${p.company}"`;
+      return [...people,
+        { q: `${rivals} appoints OR appointed OR CEO OR CFO OR resigns OR "steps down"`, days: 14, label: "Leadership at you and your rivals" },
+        { q: `${ind} appointed OR "named CEO" OR "joins as" OR resigns OR "steps down" ${country}`, days: 7, label: "Leadership changes in your industry" },
+        { q: `${ind} acquires OR acquisition OR merger OR "stake in" ${country}`, days: 7, label: "Acquisitions & mergers" },
+        { q: `${ind} raises OR funding OR IPO OR "Series A" OR "Series B" ${country}`, days: 7, label: "Funding & IPOs" }];
+    }
     case "industry":
       return [{ q: `${ind} ${country}`, days: 3, label: ind },
         ...(p.sector_keywords.length ? [{ q: `${or(p.sector_keywords.slice(0, 4))} ${country}`, days: 3, label: "Sector" }] : []),
@@ -42,7 +59,7 @@ export function searches(id, p) {
 }
 
 // What the front page mixes together, and how many from each desk.
-export const FRONT_MIX = [["company", 3], ["industry", 2], ["india", 2], ["world", 2], ["tech", 1], ["city", 1]];
+export const FRONT_MIX = [["company", 3], ["moves", 2], ["industry", 2], ["india", 2], ["world", 2], ["tech", 1], ["city", 1]];
 
 export const MARKETS = [
   ["^NSEI", "Nifty 50"], ["^BSESN", "Sensex"], ["INR=X", "USD / INR"], ["BZ=F", "Brent crude"],

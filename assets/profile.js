@@ -11,6 +11,7 @@ export const FIELDS = [
   ["sector_keywords", "Sector keywords", "list"],
   ["competitors", "Competitors to watch", "list"],
   ["clients_or_partners", "Key clients or partners", "list"],
+  ["people", "People to follow, as Name (Company)", "list"],
   ["city", "City", "text"],
   ["country", "Country", "text"],
   ["regions", "Markets / regions you operate in", "list"],
@@ -24,13 +25,21 @@ export const SAMPLE = {
   name: "Sample Executive", role: "Managing Director", company: "Sample Engineering Pvt Ltd",
   industry: "Industrial automation", sector_keywords: ["robotics", "factory automation", "industrial IoT"],
   competitors: ["ABB India", "Siemens Ltd", "Honeywell Automation India"], clients_or_partners: ["Tata Motors"],
+  people: ["Sanjiv Mehta (ABB India)", "Sunil Mathur (Siemens Ltd)", "N Chandrasekaran (Tata Sons)"],
   city: "Chennai", country: "India", regions: ["India", "Middle East"], stock_tickers: ["ABB.NS", "SIEMENS.NS"],
   focus: ["manufacturing policy", "capex cycle", "talent"], lens: "Mid-size B2B firm, growth and margins first",
   sample: true
 };
 
 const list = v => Array.isArray(v) ? v.map(x => String(x).trim()).filter(Boolean).slice(0, 12)
-  : String(v || "").split(/[,;\n]/).map(x => x.trim()).filter(Boolean).slice(0, 12);
+  : String(v || "").split(/[;\n]|,(?![^()]*\))/).map(x => x.trim()).filter(Boolean).slice(0, 12);
+
+// Read a people list out of an AI reply: prefers a "PEOPLE:" line, else the whole text.
+export function parsePeople(text) {
+  const s = String(text || "");
+  const m = s.match(/PEOPLE:\s*(.+)/i);
+  return list((m ? m[1] : s).replace(/[*_`]/g, "")).map(x => x.replace(/^[-\d.\s]+/, "").trim()).filter(x => x.length > 2 && x.length < 90).slice(0, 10);
+}
 
 export function normalise(raw) {
   const p = {};
@@ -38,6 +47,7 @@ export function normalise(raw) {
     const v = raw ? raw[k] : undefined;
     p[k] = type === "list" ? list(v) : String(v ?? "").trim().slice(0, 160);
   }
+  p.people = p.people.slice(0, 10);
   p.stock_tickers = p.stock_tickers.filter(t => /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(t)).slice(0, 8);
   if (!p.country) p.country = "India";
   if (raw && raw.sample) p.sample = true;
@@ -73,6 +83,7 @@ Read it and reply with ONLY this JSON card, filled in. No other text.
   "sector_keywords": ["3 to 6 search keywords for my sector"],
   "competitors": ["3 to 6 real competitors of my current company"],
   "clients_or_partners": ["major clients or partners if known, else empty"],
+  "people": ["6 to 10 of the most relevant people for me to follow: leaders of my competitors and key clients, regulators or industry body heads in my sector, and notable people in my network. Format each as Name (Company). Only real people in their current roles"],
   "city": "the city I work in",
   "country": "country",
   "regions": ["markets my company operates in"],
@@ -90,6 +101,7 @@ export function summary(p) {
     p.regions.length && `Operates in: ${p.regions.join(", ")}.`,
     p.competitors.length && `Competitors: ${p.competitors.join(", ")}.`,
     p.clients_or_partners.length && `Key clients/partners: ${p.clients_or_partners.join(", ")}.`,
+    p.people && p.people.length && `People I follow: ${p.people.join(", ")}.`,
     p.focus.length && `Cares about: ${p.focus.join(", ")}.`,
     p.lens && `Lens: ${p.lens}.`
   ];
