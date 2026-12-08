@@ -1,7 +1,7 @@
 // Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
 import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials, parsePeople } from "./profile.js";
 import { PROVIDERS, target } from "./providers.js";
-import { DESKS, searches, MARKETS, keep } from "./desks.js";
+import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf } from "./desks.js";
 import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
 
@@ -311,6 +311,10 @@ PAGES.desks = () => `
 
 const TOOLS = [
   ["earnings", "Results", "Company Financials", "Revenue, EBITDA, margins and growth, latest quarter."],
+  ["rates", "Central banks", "Rates Board", "Policy rates, last move and next meeting, from the banks themselves."],
+  ["world", "Geography", "World Map", "Tap a region for its news, markets and a briefing."],
+  ["deals", "M&A", "Deals & Valuations", "This week's biggest acquisitions and funding rounds, by size."],
+  ["expansion", "Expansion", "Expansions & GCCs", "New GCCs, offices, plants and data centres, and where they're going."],
   ["week", "Calendar", "Week Ahead", "Dates that will move your week."],
   ["group", "Share", "Group Brief", "A WhatsApp-ready brief to forward."]
 ];
@@ -464,6 +468,157 @@ function renderFin() {
       </dl></div>`).join("") || `<p class="empty">No companies to show.</p>`;
 }
 
+// ---------- rates board ----------
+PAGES.rates = () => `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Central banks</div><h2>Rates Board</h2>
+  <p class="lede">Where the big central banks stand, their last move and when they meet next.</p></div>
+  <div class="btnrow"><button class="btn" data-act="ratesai">What these rates mean for me</button></div>
+  <div class="strip" id="yieldStrip" aria-label="Bond yields and currencies"></div>
+  <div id="ratesBox">${skeleton(6)}</div>${foot()}`;
+
+let ratesData = null;
+async function fillRates() {
+  const box = $("ratesBox"); if (!box) return;
+  try {
+    ratesData = ratesData || await getJSON("/data/rates.json");
+    const banks = ratesData.banks;
+    box.innerHTML = `<p class="meta" style="margin-top:14px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))}. ${esc(ratesData.note)}</p>` +
+      banks.map(b => `<div class="rate">
+        <div class="rate-h"><div><span class="kicker">${esc(b.country)}</span><b>${esc(b.bank)}</b></div>
+          <div class="rate-v"><span class="${b.dir === "up" ? "down" : b.dir === "down" ? "up" : ""}">${b.dir === "up" ? "▲" : b.dir === "down" ? "▼" : "■"}</span> ${esc(b.rate)}<small>${esc(b.measure)}</small></div></div>
+        <dl class="rate-g"><div><dt>Last move</dt><dd>${esc(b.last)}</dd></div><div><dt>Next meeting</dt><dd>${esc(b.next)}</dd></div><div><dt>Stance</dt><dd>${esc(b.stance)}</dd></div></dl>
+        <p class="src"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p>
+        <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></div>`).join("");
+    const qs = banks.map(b => `q=${encodeURIComponent(b.news)}`).join("&");
+    getJSON(`/api/news?${qs}&days=10&n=2`).then(d => banks.forEach(b => {
+      const el = $(`lat-${b.id}`); if (!el) return;
+      const r = (d.results || []).find(x => x.q === b.news); const it = r && r.items[0];
+      el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline in the last 10 days.</span>`;
+    })).catch(() => {});
+  } catch { box.innerHTML = `<p class="empty">Couldn't load the rates board.</p>`; }
+  const ys = $("yieldStrip");
+  fetchQuotes(["^TNX", "INR=X", "EURUSD=X", "JPY=X", "DX-Y.NYB"]).then(qs => {
+    if (!ys.isConnected) return;
+    const names = { "^TNX": "US 10-yr yield", "INR=X": "USD / INR", "EURUSD=X": "EUR / USD", "JPY=X": "USD / JPY", "DX-Y.NYB": "Dollar index" };
+    ys.innerHTML = qs.filter(q => q.price != null).map(q => `<div class="tick"><b>${esc(names[q.symbol] || q.symbol)}</b><span>${fmt(q.price)}${q.symbol === "^TNX" ? "%" : ""}</span> ${chg(q)}</div>`).join("");
+  }).catch(() => {});
+}
+
+// ---------- world map ----------
+let region = null;
+const REGION_COLORS = { india: "#8a1f2b", na: "#2f4b6e", eu: "#4f6d4f", mea: "#9a6b2f", nasia: "#6b3f6e", sea: "#2f6e6b", latam: "#7a5a3a" };
+function regionOfLL(lon, lat) {
+  if (lon >= 60 && lon <= 92 && lat >= 5 && lat <= 37) return "india";
+  if (lon < -30) return lat > 28 ? "na" : "latam";
+  if ((lon >= -25 && lon <= 60 && lat > 35) || lat >= 55) return "eu";
+  if (lon > 92 && lat >= 20) return "nasia";
+  if (lon > 92 && lat < 20) return "sea";
+  if (lon > 110) return "sea";
+  return "mea";
+}
+const homeRegion = () => /india/i.test(profile.country) ? "india" : /united states|usa|canada/i.test(profile.country) ? "na" : /uae|saudi|qatar|africa|egypt|oman|kuwait|bahrain/i.test(profile.country) ? "mea" : "india";
+
+PAGES.world = () => {
+  region = region || homeRegion();
+  return `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Geography</div><h2>World Map</h2>
+  <p class="lede">Tap a region for its live news and markets, then get a briefing on what it means for ${esc(profile.company)}.</p></div>
+  <div class="map" id="map" aria-hidden="true"></div>
+  <div class="chips" role="group" aria-label="Regions">${REGIONS.map(r => `<button class="chip region" data-act="region" data-id="${r.id}" aria-pressed="${region === r.id}" style="--rc:${REGION_COLORS[r.id]}">${esc(r.name)}</button>`).join("")}</div>
+  <div id="regionBox"></div>${foot()}`;
+};
+
+let geo = null;
+async function drawMap() {
+  const box = $("map"); if (!box) return;
+  try {
+    if (!geo) {
+      const [d3, topo, world] = await Promise.all([
+        import("https://cdn.jsdelivr.net/npm/d3-geo@3/+esm"), import("https://cdn.jsdelivr.net/npm/topojson-client@3/+esm"),
+        fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(r => r.json())]);
+      const feats = topo.feature(world, world.objects.countries).features.filter(f => f.id !== "010");
+      const proj = d3.geoNaturalEarth1().fitSize([800, 400], { type: "FeatureCollection", features: feats });
+      const path = d3.geoPath(proj);
+      geo = feats.map(f => { const [lon, lat] = d3.geoCentroid(f); return { d: path(f), r: regionOfLL(lon, lat) }; });
+    }
+    if (!box.isConnected) return;
+    box.innerHTML = `<svg viewBox="0 0 800 400">${REGIONS.map(r => `<g class="rg${region === r.id ? " on" : ""}" data-act="region" data-id="${r.id}" style="--rc:${REGION_COLORS[r.id]}">${geo.filter(g => g.r === r.id).map(g => `<path d="${g.d}"/>`).join("")}</g>`).join("")}</svg>`;
+  } catch { box.remove(); }
+}
+
+async function fillRegion(force) {
+  const box = $("regionBox"); if (!box) return;
+  const r = REGIONS.find(x => x.id === region);
+  box.innerHTML = `<div class="section-title"><h3>${esc(r.name)}</h3><button data-act="regionai">Brief me on it</button></div>
+    <div class="strip" id="regionMk"></div><div id="regionNews">${skeleton(5)}</div>`;
+  fetchQuotes(r.mk.map(m => m[0]), force).then(qs => {
+    const el = $("regionMk"); if (!el) return;
+    el.innerHTML = r.mk.map(([s, n]) => { const q = qs.find(x => x.symbol === s) || {}; return `<div class="tick"><b>${esc(n)}</b><span>${q.price != null ? fmt(q.price) : "–"}</span> ${q.price != null ? chg(q) : ""}</div>`; }).join("");
+  }).catch(() => {});
+  try {
+    const res = await fetchDesk(`region-${region}`, force); deskCache[`region-${region}`] = res;
+    const el = $("regionNews"); if (!el) return;
+    const items = deskItems(res).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 10);
+    el.innerHTML = items.length ? `<ul class="stories">${items.map(it => storyLi({ ...it, deskName: it.label }, true)).join("")}</ul>` : `<p class="empty">No fresh headlines for this region.</p>`;
+  } catch { const el = $("regionNews"); if (el) el.innerHTML = `<p class="empty">Couldn't load news for this region.</p>`; }
+}
+
+// ---------- deals ----------
+let fx = null;
+async function getFx() {
+  if (fx) return fx;
+  const qs = await fetchQuotes(["INR=X", "EURUSD=X", "GBPUSD=X"]).catch(() => []);
+  const p = s => (qs.find(q => q.symbol === s) || {}).price;
+  return (fx = { INR: p("INR=X") || 90, EUR: p("EURUSD=X") ? 1 / p("EURUSD=X") : 0.9, GBP: p("GBPUSD=X") ? 1 / p("GBPUSD=X") : 0.78 });
+}
+const usd = v => v >= 1e9 ? `$${fmt(v / 1e9, 1)}B` : v >= 1e6 ? `$${fmt(v / 1e6, 0)}M` : `$${fmt(v / 1e3, 0)}K`;
+
+PAGES.deals = () => `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">M&amp;A</div><h2>Deals &amp; Valuations</h2>
+  <p class="lede">This week's acquisitions, mergers and funding rounds. Deal sizes are read from the headlines and shown in US dollars.</p></div>
+  <div class="btnrow"><button class="btn" data-act="dealsai">What these deals mean for me</button></div>
+  <div id="dealsBox">${skeleton(8)}</div>
+  <p class="note">Sizes are taken from headlines and converted at today's exchange rates. A headline can quote a total deal value or a stake value; open the story to confirm.</p>${foot()}`;
+
+async function fillDeals(force) {
+  const box = $("dealsBox"); if (!box) return;
+  try {
+    const [res, f] = await Promise.all([fetchDesk("deals", force), getFx()]);
+    deskCache.deals = res;
+    const all = deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) }));
+    const sized = all.filter(x => x.usd).sort((a, b) => b.usd - a.usd).slice(0, 10);
+    const max = sized.length ? sized[0].usd : 1;
+    box.innerHTML = (sized.length ? `<div class="section-title"><h3>Biggest this week</h3></div>
+      <ol class="hbars">${sized.map(x => { const i = reg(x); return `<li><div class="hb-t"><a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">${esc(x.title)}</a><span class="meta">${esc(x.source)} · ${esc(timeAgo(x.time))}</span></div>
+        <div class="hb-b"><i style="width:${Math.max(4, (x.usd / max) * 100)}%"></i><b>${usd(x.usd)}</b><button class="why" data-act="story" data-i="${i}">For me →</button></div></li>`; }).join("")}</ol>` : "") +
+      res.groups.map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new this week.</p>`}`).join("");
+  } catch { box.innerHTML = `<p class="empty">Couldn't load deals right now.</p>`; }
+}
+
+// ---------- expansions & GCCs ----------
+PAGES.expansion = () => `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Expansion</div><h2>Expansions &amp; GCCs</h2>
+  <p class="lede">Global capability centres, new offices, plants and data centres opening in India and Indian firms going abroad.</p></div>
+  <div class="btnrow"><button class="btn" data-act="expai">Where should we expand next?</button></div>
+  <div id="expBox">${skeleton(8)}</div>${foot()}`;
+
+async function fillExpansion(force) {
+  const box = $("expBox"); if (!box) return;
+  try {
+    const res = await fetchDesk("expansion", force); deskCache.expansion = res;
+    const counts = {};
+    deskItems(res).forEach(it => { const c = cityOf(it.title); if (c) counts[c] = (counts[c] || 0) + 1; });
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8), max = top.length ? top[0][1] : 1;
+    box.innerHTML = (top.length ? `<div class="section-title"><h3>Where the action is</h3><span class="meta">mentions, last 14 days</span></div>
+      <ol class="hbars city">${top.map(([c, n]) => `<li><div class="hb-b"><span class="hb-l">${esc(c)}</span><i style="width:${(n / max) * 100}%"></i><b>${n}</b></div></li>`).join("")}</ol>` : "") +
+      res.groups.map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new in the last two weeks.</p>`}`).join("");
+  } catch { box.innerHTML = `<p class="empty">Couldn't load expansions right now.</p>`; }
+}
+
 PAGES.prep = () => `
   <div class="page-head"><div class="kicker">Meeting Prep</div><h2>Walk in knowing more</h2>
   <p class="lede">Name a company or person. Your AI builds a one-page brief: recent news, their priorities, talking points and sharp questions.</p></div>
@@ -545,7 +700,7 @@ function go() {
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
   view.innerHTML = `<div class="page">${html}</div>`;
-  const tab = r.startsWith("desk-") || ["week", "group", "earnings"].includes(r) ? "desks" : r;
+  const tab = r.startsWith("desk-") || ["week", "group", "earnings", "rates", "world", "deals", "expansion"].includes(r) ? "desks" : r;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("tabs").hidden = !profile || r === "setup" || r === "manual";
   $("avatar").hidden = !profile;
@@ -556,6 +711,10 @@ function go() {
   if (r === "front") fillFront();
   if (r.startsWith("desk-")) fillDesk(r.slice(5));
   if (r === "earnings") fillEarnings();
+  if (r === "rates") fillRates();
+  if (r === "world") { drawMap(); fillRegion(); }
+  if (r === "deals") fillDeals();
+  if (r === "expansion") fillExpansion();
   if (r === "markets") { fillQuotes($("mBench"), MARKETS); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
 }
 
@@ -591,11 +750,19 @@ view.addEventListener("click", e => {
   else if (a === "finset") { finSet = b.dataset.set; go(); }
   else if (a === "finsort") { finSort = b.dataset.sort; renderFin(); }
   else if (a === "finai") launch(P.earnings(profile, finRows.filter(r => r.ok).map(r => ({ name: r.name, text: r.text }))), "Results, explained");
+  else if (a === "region") { region = b.dataset.id; view.querySelectorAll("[data-act=region]").forEach(x => { x.setAttribute("aria-pressed", x.dataset.id === region); x.classList.toggle("on", x.dataset.id === region); }); fillRegion(); }
+  else if (a === "regionai") { const r = REGIONS.find(x => x.id === region); launch(P.regionBrief(profile, r.name, forPrompt(deskCache[`region-${region}`] ? deskItems(deskCache[`region-${region}`]) : [])), r.name); }
+  else if (a === "ratesai") launch(P.ratesBrief(profile, (ratesData ? ratesData.banks : []).map(b => `${b.bank}: ${b.measure} ${b.rate}, last move ${b.last}, next meeting ${b.next} (${b.source})`)), "Rates, explained for you");
+  else if (a === "dealsai") launch(P.dealsBrief(profile, forPrompt(deskCache.deals ? deskItems(deskCache.deals) : [])), "Deals, explained for you");
+  else if (a === "expai") launch(P.expansionBrief(profile, forPrompt(deskCache.expansion ? deskItems(deskCache.expansion) : [])), "Where to expand next");
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
   else if (a === "refresh") {
     if (route === "front") { $("frontNews").innerHTML = skeleton(6); fillFront(true); }
     else if (route.startsWith("desk-")) { $("deskNews").innerHTML = skeleton(6); fillDesk(route.slice(5), true); }
+    else if (route === "world") fillRegion(true);
+    else if (route === "deals") { $("dealsBox").innerHTML = skeleton(8); fillDeals(true); }
+    else if (route === "expansion") { $("expBox").innerHTML = skeleton(8); fillExpansion(true); }
     else if (route === "earnings") { $("finBox").innerHTML = skeleton(6); fillEarnings(true); }
     else if (route === "markets") { fillQuotes($("mBench"), MARKETS, true); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), true, true); }
     toast("Refreshing…", 1500);

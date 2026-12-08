@@ -177,3 +177,34 @@ ${lines}
 Check them against the companies' own filings or results releases and correct anything that differs.
 Then: who is winning and why, the margin story, what management said about the next quarter, and what this means for ${p.company}. End with 3 actions for me.`;
 }
+
+export function regionBrief(p, name, items, d) {
+  return `${header(p, d)}
+
+Task: Brief me on ${name} right now: the economy, markets, policy and politics, and the biggest business stories.
+Then: what it means for ${p.company} (demand, costs, competition, regulation, talent), and whether it is a market to grow in, hold, or watch. End with 3 actions.${headlines(items, 12)}`;
+}
+
+export function ratesBrief(p, lines, d) {
+  return `${header(p, d)}
+
+Task: Explain what today's central bank rates mean for me.
+Current policy rates (checked against each bank's own release):
+${lines.map(l => `- ${l}`).join("\n")}
+
+Verify each rate is still current and check for any decision since. Then cover: where rates are heading next (with market expectations and dates), what that means for borrowing costs, the rupee and demand in my industry, and 3 concrete actions for ${p.company} on financing, pricing and hedging.`;
+}
+
+export function dealsBrief(p, items, d) {
+  return `${header(p, d)}
+
+Task: Pick the 5 deals from this week that matter most to me and explain each: who bought what, for how much, at what valuation multiple if reported, and why.
+Then: what the pattern says about where money is flowing in ${p.industry}, whether ${p.company} is a likely buyer, target or partner, and 3 moves I should consider.${headlines(items, 16)}`;
+}
+
+export function expansionBrief(p, items, d) {
+  return `${header(p, d)}
+
+Task: Using this fortnight's expansions, GCC launches and new facilities, tell me where companies like ${p.company} are setting up and why (talent, cost, incentives, clients).
+Compare the top 3 Indian cities and 2 overseas locations for us on talent pool, cost, state incentives and client proximity, with sources. Recommend where we should expand next and what to check before committing.${headlines(items, 16)}`;
+}

@@ -1,0 +1,24 @@
+{
+  "updated": "2026-12-08",
+  "note": "Policy rates checked against each central bank's own release. Refreshed weekly.",
+  "banks": [
+    { "id": "rbi", "bank": "Reserve Bank of India", "short": "RBI", "country": "India", "rate": "6.00%", "measure": "Repo rate",
+      "last": "+50 bp on 4 Dec 2026", "dir": "up", "next": "3–5 Feb 2027", "stance": "Calibrated tightening",
+      "source": "RBI MPC resolution, 4 Dec 2026", "url": "https://rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=64116", "news": "RBI repo rate" },
+    { "id": "fed", "bank": "US Federal Reserve", "short": "Fed", "country": "United States", "rate": "3.75–4.00%", "measure": "Fed funds target range",
+      "last": "Held on 28 Oct 2026 (hiked 16 Sep)", "dir": "flat", "next": "8–9 Dec 2026", "stance": "Decision this week",
+      "source": "FOMC statement, 28 Oct 2026", "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm", "news": "Federal Reserve FOMC rate" },
+    { "id": "ecb", "bank": "European Central Bank", "short": "ECB", "country": "Euro area", "rate": "2.50%", "measure": "Deposit facility rate",
+      "last": "Held on 29 Oct 2026 (hiked Sep)", "dir": "flat", "next": "17 Dec 2026", "stance": "Meeting by meeting",
+      "source": "ECB monetary policy decisions, 29 Oct 2026", "url": "https://ecb.europa.eu/press/pr/date/2026/html/ecb.mp261029~9a493adf17.en.html", "news": "ECB interest rates decision" },
+    { "id": "boe", "bank": "Bank of England", "short": "BoE", "country": "United Kingdom", "rate": "4.00%", "measure": "Bank Rate",
+      "last": "+25 bp on 5 Nov 2026", "dir": "up", "next": "17 Dec 2026", "stance": "Tightening",
+      "source": "BoE Monetary Policy Report, Nov 2026", "url": "https://www.bankofengland.co.uk/monetary-policy-report/2026/November-2026", "news": "Bank of England Bank Rate" },
+    { "id": "boj", "bank": "Bank of Japan", "short": "BoJ", "country": "Japan", "rate": "1.25%", "measure": "Policy rate",
+      "last": "Held on 30 Oct 2026", "dir": "flat", "next": "17–18 Dec 2026", "stance": "Hike to 1.5% widely expected",
+      "source": "Governor Ueda speech, 30 Nov 2026", "url": "https://www.khaleejtimes.com/business/bank-of-japan-chief-signals-strong-chance-of-december-rate-hike", "news": "Bank of Japan rate hike" },
+    { "id": "pboc", "bank": "People's Bank of China", "short": "PBoC", "country": "China", "rate": "3.00%", "measure": "1-year loan prime rate",
+      "last": "Held on 20 Nov 2026 (18th month)", "dir": "flat", "next": "Monthly fixing, ~21 Dec 2026", "stance": "Accommodative",
+      "source": "Xinhua via China Daily, 20 Nov 2026", "url": "https://www.chinadailyhk.com/hk/article/642965", "news": "China loan prime rate PBOC" }
+  ]
+}

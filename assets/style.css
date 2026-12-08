@@ -217,3 +217,37 @@ details.peek pre{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,monospa
 .fin-g dd.num{font:600 17px var(--sans);margin-top:2px}
 .seg button[disabled]{opacity:.4;cursor:not-allowed}
 .btnrow{margin-top:10px}
+
+/* Rates board */
+.rate{padding:16px 0;border-top:1px solid var(--rule)}
+.rate-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.rate-h b{display:block;font:600 19px/1.2 var(--serif);margin-top:2px}
+.rate-v{font:600 22px var(--sans);text-align:right;white-space:nowrap}
+.rate-v small{display:block;font:400 11.5px var(--sans);color:var(--mute);letter-spacing:.02em}
+.rate-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;margin:10px 0 0;font-size:13.5px}
+.rate-g dt{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.rate-g dd{margin:2px 0 0}
+@media(max-width:420px){.rate-g{grid-template-columns:1fr 1fr}}
+.src{font-size:12px;margin:8px 0 0}.src a{color:var(--mute)}
+.latest{font-size:14px;margin:8px 0 0;line-height:1.4}.latest a{text-decoration:none;font-family:var(--serif);font-size:15.5px}
+
+/* Map */
+.map{margin:16px 0 4px;background:var(--paper2);border-radius:14px;padding:8px}
+.map svg{width:100%;height:auto;display:block}
+.map path{fill:var(--rc);opacity:.32;stroke:var(--paper);stroke-width:.5;transition:opacity .2s}
+.map .rg{cursor:pointer}.map .rg:hover path{opacity:.6}.map .rg.on path{opacity:.95}
+.chip.region{border-left:4px solid var(--rc)}
+.chip.region[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink);border-left-color:var(--rc)}
+
+/* Horizontal bar lists (deals, cities) */
+.hbars{list-style:none;margin:8px 0 0;padding:0}
+.hbars li{padding:12px 0;border-top:1px solid var(--rule)}
+.hbars li:first-child{border-top:0}
+.hb-t a{font:500 16.5px/1.3 var(--serif);text-decoration:none;display:block}
+.hb-b{display:flex;align-items:center;gap:10px;margin-top:6px}
+.hb-b i{display:block;height:8px;border-radius:4px;background:var(--accent);flex:none;max-width:60%}
+.hb-b b{font:600 15px var(--sans)}
+.hb-b .why{margin-left:auto}
+.hbars.city li{padding:6px 0;border:0}
+.hb-l{width:110px;flex:none;font-size:14px}
+.hbars.city .hb-b{margin:0}

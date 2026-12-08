@@ -1,5 +1,5 @@
 // Offline shell for Dossier. News and markets always come from the network.
-const CACHE = "dossier-v3";
+const CACHE = "dossier-v4";
 const SHELL = ["/", "/index.html", "/assets/style.css", "/assets/app.js", "/assets/profile.js", "/assets/prompts.js",
   "/assets/providers.js", "/assets/desks.js", "/manifest.webmanifest"];
 
