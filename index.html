@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dossier · Your private morning brief</title>
+<meta name="description" content="A private daily briefing for business leaders: your company, rivals, industry, India and the world, explained by your own AI.">
+<meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14120f" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dossier">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="mast" id="mast">
+  <div class="mast-top">
+    <span class="mast-date" id="mastDate"></span>
+    <button class="avatar" id="avatar" aria-label="Your profile" hidden></button>
+  </div>
+  <h1 class="mast-name"><a href="#front">Dossier</a></h1>
+  <div class="mast-rule"><span id="mastEdition">Private morning brief</span></div>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<nav class="tabs" id="tabs" aria-label="Sections" hidden>
+  <a href="#front" data-tab="front"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h12v14H6a2 2 0 0 1-2-2V5Zm12 4h4v8a2 2 0 0 1-2 2h-2M7 9h6M7 12h6M7 15h4"/></svg>Front</a>
+  <a href="#desks" data-tab="desks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Desks</a>
+  <a href="#markets" data-tab="markets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Markets</a>
+  <a href="#prep" data-tab="prep"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l1 3H7l1-3Zm-2 3h12v13H6zM9 11h6M9 14h6M9 17h3"/></svg>Prep</a>
+  <a href="#ask" data-tab="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-5 4V5Zm4 4h6M9 12h4"/></svg>Ask</a>
+</nav>
+
+<div class="sheet-back" id="sheetBack" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden></section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>

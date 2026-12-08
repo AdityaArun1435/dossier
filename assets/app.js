@@ -1,0 +1,521 @@
+// Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
+import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials } from "./profile.js";
+import { PROVIDERS, target } from "./providers.js";
+import { DESKS, searches, FRONT_MIX, MARKETS } from "./desks.js";
+import * as P from "./prompts.js";
+
+// ---------- small helpers ----------
+const $ = id => document.getElementById(id);
+const view = $("view");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = u => (/^https:\/\//.test(String(u || "")) ? u : "#");
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+
+let profile = (() => { const p = load(KEY, null); return p && !missing(normalise(p)).length ? normalise(p) : null; })();
+let prefs = Object.assign({ provider: "chatgpt", len: "quick" }, load(PREFS, {}));
+const savePrefs = () => store(PREFS, prefs);
+
+function timeAgo(t) {
+  if (!t) return "";
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hr ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+const first = p => (p.name || "").split(/\s+/)[0] || "";
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+const fmt = (n, d = 2) => n == null ? "–" : Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+let toastT;
+function toast(msg, ms = 3200) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms);
+}
+
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
+  return Promise.resolve(legacyCopy(text));
+}
+function legacyCopy(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok;
+  } catch { return false; }
+}
+
+// ---------- live data ----------
+const NEWS_TTL = 15 * 60 * 1000;
+const memo = {};
+
+async function getJSON(url) {
+  const r = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+async function fetchDesk(id, force) {
+  const k = `desk:${id}`;
+  const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
+  if (!force && hit && Date.now() - hit.at < NEWS_TTL) return (memo[k] = hit);
+  const list = searches(id, profile);
+  // Group searches by look-back window so each window is one request.
+  const byDays = {};
+  list.forEach(s => (byDays[s.days] = byDays[s.days] || []).push(s));
+  const groups = [];
+  await Promise.all(Object.entries(byDays).map(async ([days, ss]) => {
+    const qs = ss.map(s => `q=${encodeURIComponent(s.q)}`).join("&");
+    try {
+      const data = await getJSON(`/api/news?${qs}&days=${days}&n=8`);
+      ss.forEach(s => {
+        const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
+        groups.push({ label: s.label, order: list.indexOf(s), items: (r ? r.items : []).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
+      });
+    } catch (e) {
+      ss.forEach(s => groups.push({ label: s.label, order: list.indexOf(s), items: [], error: "offline" }));
+    }
+  }));
+  groups.sort((a, b) => a.order - b.order);
+  // Remove the same story appearing under two searches.
+  const seen = new Set();
+  groups.forEach(g => { g.items = g.items.filter(i => { const key = i.title.toLowerCase().slice(0, 70); if (seen.has(key)) return false; seen.add(key); return true; }); });
+  const res = { at: Date.now(), groups };
+  memo[k] = res;
+  try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {}
+  return res;
+}
+
+async function fetchQuotes(symbols, force) {
+  const k = `q:${symbols.join(",")}`;
+  if (!force && memo[k] && Date.now() - memo[k].at < 5 * 60 * 1000) return memo[k].quotes;
+  const data = await getJSON(`/api/quotes?s=${encodeURIComponent(symbols.join(","))}`);
+  memo[k] = { at: Date.now(), quotes: data.quotes || [] };
+  return memo[k].quotes;
+}
+
+const deskItems = res => res.groups.flatMap(g => g.items);
+const forPrompt = items => items.map(i => ({ ...i, when: timeAgo(i.time) }));
+
+// Front page: take the freshest few from each desk, in a fixed editorial order.
+async function frontItems(force) {
+  const all = await Promise.all(FRONT_MIX.map(([id]) => fetchDesk(id, force).catch(() => ({ groups: [] }))));
+  const out = [], seen = new Set();
+  FRONT_MIX.forEach(([id, n], i) => {
+    const desk = DESKS.find(d => d.id === id);
+    let picked = 0;
+    // Round-robin across a desk's searches so one company does not take every slot.
+    const lists = all[i].groups.map(g => [...g.items]);
+    while (picked < n && lists.some(l => l.length)) {
+      for (const l of lists) {
+        const it = l.shift(); if (!it) continue;
+        const key = it.title.toLowerCase().slice(0, 70);
+        if (seen.has(key)) continue;
+        seen.add(key); out.push({ ...it, deskName: desk.kicker }); picked++;
+        if (picked >= n) break;
+      }
+    }
+  });
+  return out;
+}
+
+// ---------- AI hand-off ----------
+let pending = null;
+function launch(prompt, title, sub) {
+  pending = prompt;
+  const prov = [...PROVIDERS].sort((a, b) => (a.id === prefs.provider ? -1 : b.id === prefs.provider ? 1 : 0));
+  openSheet(`
+    <h3 id="sheetTitle">${esc(title || "Open in your AI")}</h3>
+    <p class="sub">${esc(sub || "Dossier writes the question. Your own AI searches the web and answers it.")}</p>
+    <div class="prov">${prov.map(p => `<button data-prov="${p.id}" class="${p.id === prefs.provider ? "pref" : ""}">
+      <span>Open in ${esc(p.name)}</span><small>${p.prefill ? "Ready to send" : "Paste once"}</small></button>`).join("")}
+      <button data-prov="copy"><span>Just copy it</span><small>Paste anywhere</small></button>
+    </div>
+    <details class="peek"><summary>See exactly what will be sent</summary><pre>${esc(prompt)}</pre></details>`);
+}
+
+function sendTo(id, prompt) {
+  copyText(prompt);
+  if (id === "copy") { toast("Copied. Paste it into any AI app."); return; }
+  const t = target(id, prompt);
+  prefs.provider = id; savePrefs();
+  const w = window.open(t.href, "_blank", "noopener");
+  if (!w) location.href = t.href;
+  toast(t.prefilled ? `Opening ${t.provider.name}. If the box is empty, paste: it's copied.` : `Copied. Paste it into ${t.provider.name} and send.`, 5200);
+}
+
+// ---------- sheet ----------
+function openSheet(html) {
+  const s = $("sheet");
+  s.innerHTML = `<div class="grab" aria-hidden="true"></div>${html}`;
+  s.hidden = false; $("sheetBack").hidden = false;
+  const f = s.querySelector("button"); if (f) f.focus();
+}
+function closeSheet() { $("sheet").hidden = true; $("sheetBack").hidden = true; pending = null; }
+$("sheetBack").addEventListener("click", closeSheet);
+$("sheet").addEventListener("click", e => {
+  const b = e.target.closest("[data-prov]");
+  if (b && pending) { const p = pending; closeSheet(); sendTo(b.dataset.prov, p); }
+});
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
+
+// ---------- rendering pieces ----------
+let REG = []; // stories on screen, so buttons can refer to them by index
+const reg = it => REG.push(it) - 1;
+
+function storyLi(it, showDesk, hidden) {
+  const i = reg(it);
+  return `<li class="story"${hidden ? " hidden" : ""}>
+    ${showDesk ? `<div class="kicker">${esc(it.deskName || it.label)}</div>` : ""}
+    <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a></h4>
+    <div class="row"><span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
+}
+
+const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
+
+function lenSeg() {
+  return `<div class="seg" role="group" aria-label="Brief length">${Object.entries(P.LENGTHS).map(([k, v]) =>
+    `<button data-act="len" data-len="${k}" aria-pressed="${prefs.len === k}">${v.label}</button>`).join("")}</div>`;
+}
+
+function spark(vals, up) {
+  if (!vals || vals.length < 2) return "";
+  const min = Math.min(...vals), max = Math.max(...vals), w = 84, h = 26, r = max - min || 1;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * w},${h - 2 - ((v - min) / r) * (h - 4)}`).join(" ");
+  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(${up ? "--up" : "--down"})" stroke-width="1.5"/></svg>`;
+}
+const chg = q => q.pct == null ? `<span class="meta">–</span>` :
+  `<span class="${q.pct >= 0 ? "up" : "down"}">${q.pct >= 0 ? "▲" : "▼"} ${fmt(Math.abs(q.pct))}%</span>`;
+
+const install = () => {
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) return "";
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  return `<div class="install"><b>Keep Dossier on your home screen.</b> ${ios
+    ? "In Safari, tap the Share button, then <b>Add to Home Screen</b>."
+    : deferredInstall ? `<button class="linkbtn" data-act="install">Install Dossier</button> to open it like an app.`
+    : "In Chrome, open the menu (⋮) and tap <b>Add to Home screen</b>."}</div>`;
+};
+
+const foot = () => `<div class="foot">News headlines come from Google News and link to the original publishers. Market data from Yahoo Finance, may be delayed. Your profile is saved only on this device. Answers are written by the AI app you choose and can contain mistakes: check anything you act on.</div>`;
+
+// ---------- pages ----------
+const PAGES = {};
+
+PAGES.setup = () => `
+  <div class="welcome">
+    <div class="kicker">Welcome</div>
+    <h2>Your morning brief, written around you.</h2>
+    <p class="lede">Dossier reads the news for your company, your rivals, your industry, India and the world, then hands it to the AI app you already use to explain what it means for you.</p>
+    <div class="promise">
+      <div><b>Personal</b>Built from your LinkedIn profile.</div>
+      <div><b>Live</b>Fresh headlines every time you open it.</div>
+      <div><b>Private</b>No sign-up. Saved only on your phone.</div>
+    </div>
+  </div>
+  <hr class="rule double">
+  <h3>Set up in two minutes</h3>
+  <ol class="steps">
+    <li><h4>Pick your AI app</h4><p>The one you already use. You can change it any time.</p>
+      <div class="pick" role="group" aria-label="AI app">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div></li>
+    <li><h4>Get your LinkedIn profile</h4>
+      <div class="how"><b>On a computer:</b> open your LinkedIn profile, tap <b>More</b> (or <b>Resources</b>), then <b>Save to PDF</b>.</div>
+      <div class="how"><b>On a phone:</b> take 2 or 3 screenshots of your LinkedIn profile: the top, About and Experience.</div></li>
+    <li><h4>Let your AI read it</h4><p>We copy a setup message and open your AI. Attach the PDF or screenshots, then send.</p>
+      <button class="btn" data-act="setupgo">Copy message &amp; open&nbsp;<span id="provName">${esc((PROVIDERS.find(p => p.id === prefs.provider) || PROVIDERS[0]).name)}</span></button></li>
+    <li><h4>Paste the reply here</h4><p>Your AI replies with a short profile card. Copy all of it and paste below.</p>
+      <textarea class="in" id="card" placeholder='{ "name": "...", "role": "...", ... }' aria-label="Profile card from your AI"></textarea>
+      <div class="err" id="cardErr" role="alert"></div>
+      <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="savecard">Save my profile</button></div></li>
+  </ol>
+  <p class="meta" style="margin-top:6px">Prefer not to use LinkedIn? <button class="linkbtn" data-act="manual">Fill it in by hand</button> · or <button class="linkbtn" data-act="sample">look around with a sample profile</button></p>
+  ${foot()}`;
+
+PAGES.front = () => {
+  const L = P.LENGTHS[prefs.len];
+  return `
+  ${profile.sample ? `<p class="meta">You're viewing a sample profile<span class="sample-flag">Sample</span> <a href="#setup" class="linkbtn">Set up yours</a></p>` : ""}
+  <div class="briefbar">
+    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving around ${esc(profile.company)} today.</p>
+    ${lenSeg()}
+    <button class="btn block" data-act="brief">Brief me in ${esc(L.label.toLowerCase() === "deep dive" ? "depth" : L.label)}</button>
+  </div>
+  <div class="strip" id="strip" aria-label="Markets">${MARKETS.slice(0, 5).map(([, n]) => `<div class="tick"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("")}</div>
+  <div id="frontNews">${skeleton(6)}</div>
+  <div class="section-title"><h3>Your desk</h3></div>
+  <div class="actions">
+    <a class="act" href="#prep"><span class="kicker">Meeting Prep</span><b>Brief me before a meeting</b><small>One page on any company or person.</small></a>
+    <a class="act" href="#week"><span class="kicker">Week Ahead</span><b>What is coming up</b><small>Rate decisions, results, deadlines.</small></a>
+    <button class="act" data-act="compare"><span class="kicker">Rivals</span><b>How do we compare?</b><small>${esc(profile.company)} vs your competitors.</small></button>
+    <a class="act" href="#group"><span class="kicker">Group Brief</span><b>For the WhatsApp group</b><small>A short brief ready to forward.</small></a>
+  </div>
+  ${install()}
+  ${foot()}`;
+};
+
+async function fillFront(force) {
+  const box = $("frontNews"); if (!box) return;
+  fillStrip(force);
+  let items;
+  try { items = await frontItems(force); } catch { items = []; }
+  if (!$("frontNews")) return;
+  frontCache = items;
+  if (!items.length) { box.innerHTML = `<p class="empty">Couldn't load headlines just now. Check your connection, then <button class="linkbtn" data-act="refresh">try again</button>.</p>`; return; }
+  const [lead, ...rest] = items;
+  const li = reg(lead);
+  box.innerHTML = `
+    <article class="lead-story">
+      <div class="tagline"><span class="kicker">${esc(lead.deskName)}</span><span class="meta">${esc(lead.source)} · ${esc(timeAgo(lead.time))}</span></div>
+      <h3 style="margin-top:6px"><a href="${esc(safeUrl(lead.link))}" target="_blank" rel="noopener">${esc(lead.title)}</a></h3>
+      <button class="why" data-act="story" data-i="${li}">What it means for me →</button>
+    </article>
+    <div class="section-title"><h3>Today's front page</h3><button data-act="refresh">Refresh</button></div>
+    <ul class="stories cols">${rest.map(it => storyLi(it, true)).join("")}</ul>
+    <p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. Picked for ${esc(profile.role)} at ${esc(profile.company)}.</p>`;
+}
+let frontCache = [];
+
+async function fillStrip(force) {
+  const box = $("strip"); if (!box) return;
+  try {
+    const qs = await fetchQuotes(MARKETS.slice(0, 5).map(m => m[0]), force);
+    if (!$("strip")) return;
+    box.innerHTML = MARKETS.slice(0, 5).map(([s, n]) => {
+      const q = qs.find(x => x.symbol === s) || {};
+      return `<a class="tick" href="#markets" style="text-decoration:none"><b>${esc(n)}</b><span>${q.price != null ? fmt(q.price) : "–"}</span> ${q.price != null ? chg(q) : ""}</a>`;
+    }).join("");
+  } catch { box.innerHTML = `<div class="tick"><b>Markets</b><span class="meta">unavailable right now</span></div>`; }
+}
+
+PAGES.desks = () => `
+  <div class="page-head"><div class="kicker">Desks</div><h2>Every corner of your world</h2>
+  <p class="lede">Each desk is searched fresh when you open it, tuned to your profile.</p></div>
+  <ul class="desklist">
+    ${DESKS.map(d => `<li><a href="#desk-${d.id}"><span class="kicker">${esc(d.kicker)}</span><b>${esc(d.name === "My City" ? `${profile.city}` : d.name)}</b><small>${esc(d.id === "company" ? `${profile.company} and ${profile.competitors.length || "your"} rivals` : d.blurb)}</small><i aria-hidden="true">→</i></a></li>`).join("")}
+    <li><a href="#week"><span class="kicker">Calendar</span><b>Week Ahead</b><small>Dates that will move your week.</small><i aria-hidden="true">→</i></a></li>
+    <li><a href="#group"><span class="kicker">Share</span><b>Group Brief</b><small>A WhatsApp-ready brief to forward.</small><i aria-hidden="true">→</i></a></li>
+  </ul>${foot()}`;
+
+function deskPage(id) {
+  const d = DESKS.find(x => x.id === id);
+  if (!d) return PAGES.desks();
+  return `
+  <p class="meta"><a href="#desks" class="linkbtn">← All desks</a></p>
+  <div class="page-head"><div class="kicker">${esc(d.kicker)}</div><h2>${esc(id === "city" ? `${profile.city} Desk` : d.name)}</h2>
+  <p class="lede">${esc(d.blurb)}</p></div>
+  <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="desk" data-id="${id}">Brief me on this desk</button>
+  ${id === "company" ? `<button class="btn ghost" data-act="compare">Compare us</button>` : ""}</div>
+  ${id === "company" && profile.stock_tickers.length ? `<div id="deskQuotes" style="margin-top:18px"></div>` : ""}
+  <div id="deskNews">${skeleton(6)}</div>${foot()}`;
+}
+
+async function fillDesk(id, force) {
+  const box = $("deskNews"); if (!box) return;
+  if ($("deskQuotes")) fillQuotes($("deskQuotes"), profile.stock_tickers.map(t => [t, t]), force, true);
+  let res;
+  try { res = await fetchDesk(id, force); } catch { res = { groups: [] }; }
+  if (!$("deskNews")) return;
+  deskCache[id] = res;
+  box.innerHTML = res.groups.map(g => `
+    <div class="section-title"><h3>${esc(g.label)}</h3></div>
+    ${g.items.length ? `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= 4)).join("")}</ul>${g.items.length > 4 ? `<button class="linkbtn" data-act="more">Show ${g.items.length - 4} more</button>` : ""}`
+      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : "Nothing new here in the last few days."}</p>`}`).join("")
+    + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
+}
+const deskCache = {};
+
+PAGES.markets = () => `
+  <div class="page-head"><div class="kicker">Markets</div><h2>The numbers that matter</h2>
+  <p class="lede">Indices, the rupee, oil and gold${profile.stock_tickers.length ? ", plus your watchlist" : ""}.</p></div>
+  <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="marketsai">Explain today's markets for me</button><button class="btn ghost small" data-act="refresh">Refresh</button></div>
+  <div class="section-title"><h3>Benchmarks</h3></div><div id="mBench">${skeleton(5)}</div>
+  ${profile.stock_tickers.length ? `<div class="section-title"><h3>Your watchlist</h3><a href="#profile">Edit</a></div><div id="mWatch">${skeleton(3)}</div>` : ""}
+  <p class="note">Prices from Yahoo Finance and may be delayed by 15 minutes or more. One-month trend shown. Not investment advice.</p>${foot()}`;
+
+let lastQuotes = [];
+async function fillQuotes(box, list, force, compact) {
+  try {
+    const qs = await fetchQuotes(list.map(x => x[0]), force);
+    lastQuotes = [...lastQuotes.filter(q => !qs.find(n => n.symbol === q.symbol)), ...qs];
+    if (!box.isConnected) return;
+    box.innerHTML = list.map(([s, n]) => {
+      const q = qs.find(x => x.symbol === s) || { error: "no data" };
+      if (q.error || q.price == null) return `<div class="mkt"><div><b>${esc(n)}</b><div class="meta">${esc(s)}</div></div><div class="meta">unavailable</div></div>`;
+      return `<div class="mkt hasspark"><div><b>${esc(compact ? (q.name || n) : n)}</b><div class="meta">${esc(q.currency)} · ${esc(s)}</div></div>
+        <div><div class="px">${fmt(q.price)}</div><div class="ch">${chg(q)}</div></div>${spark(q.spark, (q.pct || 0) >= 0)}</div>`;
+    }).join("");
+  } catch { if (box.isConnected) box.innerHTML = `<p class="empty">Market data is unavailable right now.</p>`; }
+}
+
+PAGES.prep = () => `
+  <div class="page-head"><div class="kicker">Meeting Prep</div><h2>Walk in knowing more</h2>
+  <p class="lede">Name a company or person. Your AI builds a one-page brief: recent news, their priorities, talking points and sharp questions.</p></div>
+  <form id="prepForm" novalidate>
+    <label class="f" for="who">Who are you meeting?</label>
+    <input class="in" id="who" placeholder="e.g. Ashok Leyland, or the CFO of Zoho" autocomplete="off" required>
+    <label class="f" for="purpose">What is the meeting about?</label>
+    <select class="in" id="purpose">${P.PURPOSES.map(x => `<option>${esc(x)}</option>`).join("")}</select>
+    <label class="f" for="notes">Anything I should know? <span class="meta">(optional)</span></label>
+    <textarea class="in" id="notes" placeholder="e.g. They are evaluating three vendors. We want a pilot in Q1."></textarea>
+    <div class="err" id="prepErr" role="alert"></div>
+    <button class="btn block" style="margin-top:16px" type="submit">Prepare my brief</button>
+  </form>${foot()}`;
+
+PAGES.ask = () => `
+  <div class="page-head"><div class="kicker">Ask</div><h2>Ask anything</h2>
+  <p class="lede">Your question goes to your AI with your profile and today's headlines attached, so the answer is about you.</p></div>
+  <form id="askForm" novalidate>
+    <label class="f" for="q">Your question</label>
+    <textarea class="in" id="q" placeholder="e.g. Should we hold off on hiring in Q1 given the rate outlook?"></textarea>
+    <div class="err" id="askErr" role="alert"></div>
+    <button class="btn block" style="margin-top:12px" type="submit">Ask my AI</button>
+  </form>
+  <div class="section-title"><h3>Try one of these</h3></div>
+  <div class="chips">${P.suggestions(profile).map(s => `<button class="chip" data-act="chip">${esc(s)}</button>`).join("")}</div>${foot()}`;
+
+PAGES.week = () => `
+  <div class="page-head"><div class="kicker">Week Ahead</div><h2>The next seven days</h2>
+  <p class="lede">Central bank meetings, data releases, results from ${esc(profile.company)} and your rivals, policy deadlines and events in ${esc(profile.city)}. Your AI checks each date on official sources.</p></div>
+  <button class="btn block" style="margin-top:18px" data-act="week">Build my week ahead</button>${foot()}`;
+
+PAGES.group = () => `
+  <div class="page-head"><div class="kicker">Group Brief</div><h2>For the WhatsApp group</h2>
+  <p class="lede">A short, general brief for a group of business leaders: India, the world, markets and one tech story. Formatted for WhatsApp, under 1,300 characters.</p></div>
+  <ol class="steps" style="margin-top:20px">
+    <li><h4>Write it</h4><p>Your AI searches today's news and writes the message.</p><button class="btn" data-act="group">Write today's group brief</button></li>
+    <li><h4>Check it</h4><p>Read it once. Fix anything that looks off before it goes out under your name.</p></li>
+    <li><h4>Forward it</h4><p>Copy the reply and paste it into the group.</p></li>
+  </ol>${foot()}`;
+
+PAGES.profile = () => `
+  <div class="page-head"><div class="kicker">Profile</div><h2>${esc(profile.name)}${profile.sample ? `<span class="sample-flag">Sample</span>` : ""}</h2>
+  <p class="lede">${esc(profile.role)}, ${esc(profile.company)} · ${esc(profile.city)}</p></div>
+  <div class="section-title"><h3>Your AI app</h3></div>
+  <div class="pick" role="group" aria-label="AI app" style="margin-top:12px">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div>
+  <div class="section-title"><h3>Default brief length</h3></div><div style="margin-top:12px">${lenSeg()}</div>
+  <div class="section-title"><h3>What Dossier knows</h3></div>
+  ${editForm()}
+  <div class="section-title"><h3>Start again</h3></div>
+  <div class="btnrow" style="margin-top:12px"><a class="btn ghost" href="#setup">Redo from LinkedIn</a><button class="btn ghost" data-act="clear">Clear my data</button></div>
+  ${install()}${foot()}`;
+
+function editForm(setupMode) {
+  const p = profile || normalise({});
+  return `<form id="editForm" novalidate>${FIELDS.map(([k, label, type]) => `
+    <label class="f" for="f_${k}">${esc(label)}</label>
+    <input class="in" id="f_${k}" name="${k}" value="${esc(type === "list" ? (p[k] || []).join(", ") : p[k] || "")}" autocomplete="off">
+    ${type === "list" ? `<div class="hint">Separate with commas.</div>` : ""}`).join("")}
+    <div class="err" id="editErr" role="alert"></div>
+    <button class="btn block" style="margin-top:16px" type="submit">${setupMode ? "Save and open my Dossier" : "Save changes"}</button></form>`;
+}
+
+PAGES.manual = () => `
+  <p class="meta"><a href="#setup" class="linkbtn">← Back</a></p>
+  <div class="page-head"><div class="kicker">Set up</div><h2>Tell Dossier about you</h2>
+  <p class="lede">Name, role, company, industry and city are needed. The rest makes your brief sharper.</p></div>
+  ${editForm(true)}${foot()}`;
+
+// ---------- router ----------
+const NEEDS_PROFILE = new Set(["front", "desks", "markets", "prep", "ask", "week", "group", "profile"]);
+let route = "";
+
+function go() {
+  let r = (location.hash || "").replace(/^#/, "") || (profile ? "front" : "setup");
+  if (!profile && (NEEDS_PROFILE.has(r) || r.startsWith("desk-"))) r = "setup";
+  route = r; REG = [];
+  const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
+  view.innerHTML = `<div class="page">${html}</div>`;
+  const tab = r.startsWith("desk-") || r === "week" || r === "group" ? "desks" : r;
+  document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  $("tabs").hidden = !profile || r === "setup" || r === "manual";
+  $("avatar").hidden = !profile;
+  if (profile) $("avatar").textContent = initials(profile);
+  $("mastEdition").textContent = profile ? `${profile.city} edition · for ${profile.role}` : "Private morning brief";
+  document.title = r === "front" || r === "setup" ? "Dossier · Your private morning brief" : `Dossier · ${(view.querySelector("h2") || {}).textContent || ""}`;
+  scrollTo(0, 0);
+  if (r === "front") fillFront();
+  if (r.startsWith("desk-")) fillDesk(r.slice(5));
+  if (r === "markets") { fillQuotes($("mBench"), MARKETS); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
+}
+
+function nav(h) { if (location.hash === h) go(); else location.hash = h; }
+
+function setProfile(p) {
+  profile = p; store(KEY, p);
+  Object.keys(memo).forEach(k => delete memo[k]);
+  try { Object.keys(sessionStorage).filter(k => k.startsWith("desk:")).forEach(k => sessionStorage.removeItem(k)); } catch {}
+}
+
+// ---------- events ----------
+view.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act;
+  if (a === "story") { const it = REG[+b.dataset.i]; if (it) launch(P.story(profile, it), "What it means for you", it.title); }
+  else if (a === "len") { prefs.len = b.dataset.len; savePrefs(); view.querySelectorAll("[data-act=len]").forEach(x => x.setAttribute("aria-pressed", x.dataset.len === prefs.len));
+    const btn = view.querySelector("[data-act=brief]"); if (btn) { const L = P.LENGTHS[prefs.len]; btn.textContent = `Brief me in ${L.label === "Deep dive" ? "depth" : L.label}`; } }
+  else if (a === "brief") launch(P.brief(profile, forPrompt(frontCache), prefs.len), `Your ${P.LENGTHS[prefs.len].label.toLowerCase()} brief`);
+  else if (a === "desk") { const d = DESKS.find(x => x.id === b.dataset.id); launch(P.deskBrief(profile, d, forPrompt(deskCache[d.id] ? deskItems(deskCache[d.id]) : [])), d.name); }
+  else if (a === "compare") launch(P.compare(profile), `${profile.company} vs rivals`);
+  else if (a === "week") launch(P.week(profile), "Your week ahead");
+  else if (a === "group") launch(P.group(forPrompt(frontCache.filter(i => ["india", "world", "tech"].includes(i.desk)))), "Today's group brief", "Your AI writes a WhatsApp-ready message. Check it before you forward it.");
+  else if (a === "marketsai") {
+    const lines = lastQuotes.filter(q => q.price != null).map(q => `${q.name || q.symbol}: ${fmt(q.price)} (${q.pct == null ? "n/a" : (q.pct >= 0 ? "+" : "") + fmt(q.pct) + "%"})`).join("; ");
+    launch(P.ask(profile, `Explain today's markets for me: what moved, why, and what it means for ${profile.company}. My screen shows: ${lines || "no data loaded"}.`, []), "Today's markets, explained");
+  }
+  else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
+  else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
+  else if (a === "refresh") {
+    if (route === "front") { $("frontNews").innerHTML = skeleton(6); fillFront(true); }
+    else if (route.startsWith("desk-")) { $("deskNews").innerHTML = skeleton(6); fillDesk(route.slice(5), true); }
+    else if (route === "markets") { fillQuotes($("mBench"), MARKETS, true); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), true, true); }
+    toast("Refreshing…", 1500);
+  }
+  else if (a === "pickprov") { prefs.provider = b.dataset.id; savePrefs(); view.querySelectorAll("[data-act=pickprov]").forEach(x => x.setAttribute("aria-pressed", x.dataset.id === prefs.provider));
+    const n = $("provName"); if (n) n.textContent = (PROVIDERS.find(p => p.id === prefs.provider) || PROVIDERS[0]).name; }
+  else if (a === "setupgo") { sendTo(prefs.provider, setupPrompt()); }
+  else if (a === "savecard") {
+    try { setProfile(parseCard($("card").value)); toast(`Welcome, ${first(profile)}. Your Dossier is ready.`); nav("#front"); }
+    catch (err) { $("cardErr").textContent = err.message; }
+  }
+  else if (a === "manual") { location.hash = "#manual"; }
+  else if (a === "sample") { setProfile(normalise(SAMPLE)); nav("#front"); }
+  else if (a === "clear") {
+    if (b.dataset.armed) { try { localStorage.removeItem(KEY); localStorage.removeItem(PREFS); sessionStorage.clear(); } catch {} profile = null; prefs = { provider: "chatgpt", len: "quick" }; nav("#setup"); toast("Your data has been cleared from this device."); }
+    else { b.dataset.armed = "1"; b.textContent = "Tap again to clear"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "Clear my data"; } }, 4000); }
+  }
+  else if (a === "install" && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; }
+});
+
+view.addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.id === "prepForm") {
+    const who = $("who").value.trim();
+    if (!who) { $("prepErr").textContent = "Add who you are meeting."; $("who").focus(); return; }
+    $("prepErr").textContent = "";
+    launch(P.prep(profile, who, $("purpose").value, $("notes").value.trim()), `Meeting brief: ${who}`);
+  } else if (f.id === "askForm") {
+    const q = $("q").value.trim();
+    if (!q) { $("askErr").textContent = "Type a question first."; $("q").focus(); return; }
+    $("askErr").textContent = "";
+    launch(P.ask(profile, q, forPrompt(frontCache)), "Your question");
+  } else if (f.id === "editForm") {
+    const raw = {}; FIELDS.forEach(([k]) => (raw[k] = f.elements[k].value));
+    const p = normalise(raw); const m = missing(p);
+    if (m.length) { $("editErr").textContent = `Please fill in: ${m.map(k => FIELDS.find(x => x[0] === k)[1].toLowerCase()).join(", ")}.`; return; }
+    setProfile(p); toast("Saved."); nav(route === "manual" ? "#front" : "#profile");
+  }
+});
+
+$("avatar").addEventListener("click", () => (location.hash = "#profile"));
+addEventListener("hashchange", () => { closeSheet(); go(); });
+
+// ---------- install + offline shell ----------
+let deferredInstall = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; });
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+$("mastDate").textContent = P.today();
+go();

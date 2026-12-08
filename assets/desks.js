@@ -1,0 +1,50 @@
+// The desks and the news searches behind each one, built from the reader's profile.
+
+const or = arr => arr.filter(Boolean).map(s => (/\s/.test(s) ? `"${s}"` : s)).join(" OR ");
+
+export const DESKS = [
+  { id: "company", name: "My Company & Rivals", kicker: "Watchlist", blurb: "Your company and the competitors you track." },
+  { id: "industry", name: "My Industry", kicker: "Sector", blurb: "Trends, deals and rules shaping your sector." },
+  { id: "india", name: "India Desk", kicker: "Economy & Policy", blurb: "RBI, budget, tax and policy moves." },
+  { id: "world", name: "World Desk", kicker: "Geopolitics & Markets", blurb: "The global picture: rates, trade, conflict." },
+  { id: "tech", name: "Tech & AI Desk", kicker: "Technology", blurb: "What AI and tech shifts mean for your industry." },
+  { id: "city", name: "My City", kicker: "Local", blurb: "Business, infrastructure and events near you." }
+];
+
+// Each search: { q, days, label }
+export function searches(id, p) {
+  const ind = p.industry || "business";
+  const country = p.country || "India";
+  switch (id) {
+    case "company":
+      return [{ q: `"${p.company}"`, days: 14, label: p.company },
+        ...p.competitors.slice(0, 5).map(c => ({ q: `"${c}"`, days: 7, label: c }))];
+    case "industry":
+      return [{ q: `${ind} ${country}`, days: 3, label: ind },
+        ...(p.sector_keywords.length ? [{ q: `${or(p.sector_keywords.slice(0, 4))} ${country}`, days: 3, label: "Sector" }] : []),
+        { q: `${ind} acquisition OR funding OR regulation`, days: 7, label: "Deals & rules" }];
+    case "india":
+      return [{ q: `RBI OR "Indian economy" OR GST OR SEBI OR "Union Budget"`, days: 2, label: "Economy & policy" },
+        { q: `India government policy business`, days: 2, label: "Government" }];
+    case "world":
+      return [{ q: `"Federal Reserve" OR "global economy" OR tariffs OR "oil prices"`, days: 2, label: "Global economy" },
+        { q: `geopolitics OR war OR sanctions OR summit`, days: 1, label: "Geopolitics" },
+        ...p.regions.filter(r => !/^india$/i.test(r)).slice(0, 2).map(r => ({ q: `${r} economy business`, days: 3, label: r }))];
+    case "tech":
+      return [{ q: `"artificial intelligence" ${ind}`, days: 7, label: `AI in ${ind}` },
+        { q: `"generative AI" enterprise OR OpenAI OR Anthropic OR Google Gemini`, days: 3, label: "AI industry" }];
+    case "city":
+      return [{ q: `${p.city} business OR investment OR infrastructure`, days: 4, label: p.city },
+        { q: `${p.city} metro OR airport OR port OR "industrial park"`, days: 7, label: "Infrastructure" }];
+    default:
+      return [];
+  }
+}
+
+// What the front page mixes together, and how many from each desk.
+export const FRONT_MIX = [["company", 3], ["industry", 2], ["india", 2], ["world", 2], ["tech", 1], ["city", 1]];
+
+export const MARKETS = [
+  ["^NSEI", "Nifty 50"], ["^BSESN", "Sensex"], ["INR=X", "USD / INR"], ["BZ=F", "Brent crude"],
+  ["GC=F", "Gold"], ["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"], ["^N225", "Nikkei 225"]
+];

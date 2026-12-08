@@ -1,0 +1,134 @@
+// Every prompt Dossier hands to the reader's AI app. Pure functions so they can be tested.
+import { summary } from "./profile.js";
+
+export const LENGTHS = {
+  quick: { label: "2 min", words: 250, items: 5 },
+  standard: { label: "5 min", words: 600, items: 8 },
+  deep: { label: "Deep dive", words: 1200, items: 12 }
+};
+
+export function today(d = new Date()) {
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+const RULES = `Rules:
+- Search the web for the latest news before answering. Prefer reporting from the last 7 days.
+- Every figure or claim needs its source and date. If you cannot verify something, say so plainly.
+- Write for a busy senior executive: direct, specific, no hype, no filler, no generic advice.
+- Always end with "Sources" listing the links you used.`;
+
+function header(p, d) {
+  return `You are my private chief of staff. Today is ${today(d)}.
+About me: ${summary(p)}
+
+${RULES}`;
+}
+
+export function headlines(items, max = 14) {
+  if (!items || !items.length) return "";
+  const lines = items.slice(0, max).map(i => `- ${i.title} (${i.source}${i.when ? ", " + i.when : ""})`);
+  return `\n\nHeadlines my news feed picked up today. Verify them, use the ones that matter to me, and go beyond them:\n${lines.join("\n")}`;
+}
+
+export function brief(p, items, len = "quick", d) {
+  const L = LENGTHS[len] || LENGTHS.quick;
+  const extra = len === "deep"
+    ? `Then add: "Risks I should watch", "Opportunities", and "Questions to ask my leadership team this week".`
+    : len === "standard" ? `Then add "What I should do this week": 3 concrete actions.` : "";
+  return `${header(p, d)}
+
+Task: Write my morning brief, readable in ${L.label}, about ${L.words} words.
+Cover the ${L.items} most important developments for me across: my company and competitors, my industry, India's economy and policy, global markets and geopolitics, tech and AI shifts, and my city.
+For each item: a bold one-line headline, two sentences on what happened, and one line starting "For you:" on why it matters to my role and company.
+Rank by importance to me, not by how big the story is globally. ${extra}${headlines(items)}`;
+}
+
+export function deskBrief(p, desk, items, d) {
+  return `${header(p, d)}
+
+Task: Brief me on the "${desk.name}" (${desk.blurb.toLowerCase()}).
+Give the 5 developments that matter most to me, each with what happened, the numbers, and "For you:" on the implication for my company.
+Finish with one paragraph: what is the overall direction, and what would a sharp ${p.role} do about it now?${headlines(items)}`;
+}
+
+export function story(p, item, d) {
+  return `${header(p, d)}
+
+Task: Explain this story and what it means for me specifically.
+Story: "${item.title}" (${item.source}${item.link ? ", " + item.link : ""})
+
+Answer in this order: 1) What happened, in 3 sentences, with the key numbers. 2) Why it happened. 3) What it means for ${p.company} and for me as ${p.role}: direct and second-order effects. 4) What I should do or ask my team, if anything. Keep it under 300 words.`;
+}
+
+export function compare(p, d) {
+  return `${header(p, d)}
+
+Task: Compare ${p.company} with ${p.competitors.length ? p.competitors.join(", ") : "its main competitors (identify them)"}.
+Use their latest results, announcements, deals, hiring and leadership changes from the last 90 days.
+Give: a short table (company, latest revenue growth, margin if public, notable moves), then who is gaining ground and why, where ${p.company} is exposed, and 3 moves I should consider. Mark anything you cannot verify.`;
+}
+
+export function week(p, d) {
+  return `${header(p, d)}
+
+Task: Build my "week ahead" calendar for the next 7 days.
+Include: RBI and US Fed or other central bank meetings, major data releases (India and global), quarterly results or AGMs of ${[p.company, ...p.competitors].join(", ")}, policy deadlines or government announcements relevant to ${p.industry}, and notable business events in ${p.city}.
+Format: date, event, why it matters to me. Verify each date on an official or primary source and give the link. Leave out anything you cannot confirm.`;
+}
+
+export const PURPOSES = ["General introduction", "Sales / business development", "Partnership", "Investor or lender", "Hiring a senior leader", "Board or governance", "Negotiation"];
+
+export function prep(p, who, purpose, notes, d) {
+  return `${header(p, d)}
+
+Task: Prepare me for a meeting.
+Meeting with: ${who}
+Purpose: ${purpose}${notes ? `\nMy notes: ${notes}` : ""}
+
+Give me a one-page meeting brief:
+1. Who they are: background, current role or business, size, ownership.
+2. What has happened with them in the last 90 days (with sources).
+3. Their likely priorities and pressures right now.
+4. What they probably want from ${p.company}, and what we want from them.
+5. Talking points tailored to my company and role.
+6. Risks, sensitivities or red flags.
+7. Five sharp questions I should ask.
+8. One natural opening line.
+If "${who}" is a private individual with little public information, say so and stick to what is publicly and professionally relevant.`;
+}
+
+export function ask(p, question, items, d) {
+  return `${header(p, d)}
+
+My question: ${question}
+
+Answer it for me specifically, using current information. Lead with the answer in two sentences, then the reasoning with evidence, then what I should do.${headlines(items, 8)}`;
+}
+
+export function group(items, d) {
+  return `Today is ${today(d)}. Write a morning brief for a WhatsApp group of Indian business leaders (CEOs, CFOs, MDs across different industries).
+
+Search the web for the latest news first. Cover 6 items: 2 on India's economy and policy, 2 on global markets and geopolitics, 1 on markets (Nifty, rupee, oil, gold with today's levels), 1 on AI or technology in business.
+
+Format it for WhatsApp exactly like this:
+*Dossier · Morning Brief · <date>*
+
+*1. <short headline>*
+<two sentences: what happened and why it matters to business leaders>
+
+(and so on)
+
+_Sources: <publication names>_
+
+Rules: under 1,300 characters in total, no links in the body, no emojis, no hashtags, plain factual tone. Every number must be from a source dated today or yesterday. Reply with only the message so I can copy and forward it.${headlines(items, 12)}`;
+}
+
+export function suggestions(p) {
+  return [
+    `What does the latest RBI or Fed move mean for ${p.company}?`,
+    `Which of my competitors is gaining ground right now, and why?`,
+    `What should I raise at my next leadership meeting?`,
+    `Which AI shifts in ${p.industry} should I act on this quarter?`,
+    `What are the biggest risks to ${p.company} over the next 6 months?`
+  ];
+}
