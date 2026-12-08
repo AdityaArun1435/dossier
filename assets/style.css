@@ -80,7 +80,7 @@ main{display:block;outline:none}
 .story h4{margin:2px 0 0;font:500 19px/1.3 var(--serif);letter-spacing:-.005em}
 .story h4 a{text-decoration:none}
 .story h4 a:hover,.lead-story h3 a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
-.story .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:4px}
+.story .row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 12px;margin-top:4px}
 .story{padding:14px 0}
 .tagline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .tagline .kicker{font-size:10.5px}
@@ -323,3 +323,6 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 @keyframes pd{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--up) 60%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:none}}
 .tape-note{margin:8px 0 0;font-size:12px}
 .rel{font-weight:600;color:var(--accent);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+
+.acts{display:flex;align-items:center;gap:14px;margin-left:auto}
+.nr{border:0;background:none;color:var(--mute);font-size:12px;padding:6px 0;min-height:32px;white-space:nowrap}

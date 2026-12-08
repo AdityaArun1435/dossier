@@ -8,6 +8,7 @@ export const FIELDS = [
   ["name", "Your name", "text"],
   ["role", "Role / title", "text"],
   ["company", "Company", "text"],
+  ["company_full", "Company's full registered name (e.g. ALS Limited)", "text"],
   ["industry", "Industry", "text"],
   ["sector_keywords", "Sector keywords", "list"],
   ["competitors", "Competitors to watch", "list"],
@@ -16,6 +17,7 @@ export const FIELDS = [
   ["city", "City", "text"],
   ["country", "Country", "text"],
   ["regions", "Markets / regions you operate in", "list"],
+  ["name_clashes", "Other things these company names mean, to keep out of your news (e.g. ALS: motor neurone disease)", "list"],
   ["stock_tickers", "Stock tickers (Yahoo format, e.g. TCS.NS)", "list"],
   ["focus", "Topics you care about", "list"],
   ["lens", "How you think about the business (one line)", "text"]
@@ -80,7 +82,8 @@ Read it and reply with ONLY this JSON card, filled in. No other text.
 {
   "name": "my full name",
   "role": "my current title",
-  "company": "my current company",
+  "company": "my current company, as it is usually written in the news",
+  "company_full": "the full registered name of my company, e.g. ALS Limited, SGS SA, Tata Consultancy Services Limited",
   "industry": "my company's industry in 2-4 words",
   "sector_keywords": ["3 to 6 search keywords for my sector"],
   "competitors": ["3 to 6 real competitors of my current company"],
@@ -89,6 +92,7 @@ Read it and reply with ONLY this JSON card, filled in. No other text.
   "city": "the city I work in",
   "country": "country",
   "regions": ["markets my company operates in"],
+  "name_clashes": ["for my company, its competitors and clients: other common meanings of their names that could appear in the news and be confused with them. Give words that signal the wrong meaning, e.g. for ALS: amyotrophic lateral sclerosis, motor neurone disease, ALS patients; for Shell: seashell; for Apollo: NASA mission. Empty if there is no clash"],
   "stock_tickers": ["Yahoo Finance tickers for my company and listed competitors, e.g. TCS.NS, INFY.NS. Only real listed companies"],
   "focus": ["4 to 6 topics a person in my role should track"],
   "lens": "one line on what matters most to me in my role"

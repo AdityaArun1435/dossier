@@ -226,3 +226,24 @@ test("quote pages are dropped, real rival news kept", () => {
   assert.ok(keep("name", "Brussels Gives Green Light to EQT's Acquisition of Intertek", "Intertek"));
   assert.ok(keep("name", "Eurofins Scientific: Director/PDMR Shareholding", "Eurofins Scientific"));
 });
+import { guard, offTopic } from "../assets/desks.js";
+test("relevance guard works for any company, rival and person", () => {
+  const lab = guard({ industry: "Testing, inspection and certification", sector_keywords: ["laboratory testing"], company: "ALS", company_full: "ALS Limited", name_clashes: ["motor neurone disease", "amyotrophic"] });
+  assert.ok(!keep("name", "New hope for motor neurone disease sufferers", "ALS", lab.ctx, lab));
+  assert.ok(keep("name", "ALS Limited lifts guidance after strong half", "ALS", lab.ctx, lab));
+  // One-word names that are also everyday words
+  const oil = guard({ industry: "Oil and gas", sector_keywords: ["refining"], company: "Shell" });
+  assert.ok(!keep("name", "Shell shocked: India collapse in second Test as wickets tumble", "Shell", oil.ctx, oil));
+  assert.ok(keep("name", "Shell to sell stake in Nigerian onshore unit", "Shell", oil.ctx, oil));
+  const hosp = guard({ industry: "Healthcare", sector_keywords: ["hospitals"], company: "Apollo Hospitals" });
+  assert.ok(keep("name", "Apollo Hospitals starts clinical trial for cancer therapy", "Apollo Hospitals", hosp.ctx, hosp));
+  // Distinctive multi-word names are not over-filtered
+  assert.ok(keep("name", "Eurofins Scientific expands clinical trial testing services", "Eurofins Scientific", lab.ctx, lab));
+  // People: wrong person with the same name is dropped
+  const g = { ...lab, org: "SGS" };
+  assert.ok(!keep("person", "Rahul Sharma hits century as India win", "Rahul Sharma", lab.ctx, g));
+  assert.ok(keep("person", "SGS names Rahul Sharma as India head", "Rahul Sharma", lab.ctx, g));
+  // Industry desk drops films and sport for a lab company
+  assert.ok(!keep("topic", "Lab testing drama film tops box office", "", [], lab));
+  assert.ok(offTopic("IPL auction: teams spend big", {}));
+});

@@ -106,7 +106,7 @@ async function fetchDesk(id, force) {
       const data = await getJSON(`/api/news?${qs}&days=${days}&n=${ss.some(s => s.must) ? 20 : 8}&own=${encodeURIComponent(own)}`);
       ss.forEach(s => {
         const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
-        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name, s.ctx)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
+        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name, s.ctx, s)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
       });
     } catch (e) {
       ss.forEach(s => groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: [], error: "offline" }));
@@ -120,7 +120,7 @@ async function fetchDesk(id, force) {
   }
   groups.forEach(g => g.items.sort((x, y) => (y.time || 0) - (x.time || 0)));
   // Remove the same story appearing under two searches.
-  const seen = new Set();
+  const seen = new Set(hiddenSet);
   groups.forEach(g => { g.items = g.items.filter(i => { const key = i.title.toLowerCase().slice(0, 70); if (seen.has(key)) return false; seen.add(key); return true; }); });
   const res = { at: Date.now(), groups };
   memo[k] = res;
@@ -209,12 +209,15 @@ addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden)
 let REG = []; // stories on screen, so buttons can refer to them by index
 const reg = it => REG.push(it) - 1;
 
+const HIDE = "dossier.hidden.v1";
+const hiddenSet = (() => { try { return new Set(JSON.parse(localStorage.getItem(HIDE) || "[]")); } catch { return new Set(); } })();
+const hkey = t => String(t || "").toLowerCase().slice(0, 70);
 function storyLi(it, showDesk, hidden) {
   const i = reg(it);
   return `<li class="story"${hidden ? " hidden" : ""}>
     ${showDesk ? `<div class="kicker">${esc(it.deskName || it.label)}</div>` : ""}
     <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a></h4>
-    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
+    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><span class="acts"><button class="nr" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Not relevant, hide this story">Not relevant</button><button class="why" data-act="story" data-i="${i}">What it means for me →</button></span></div></li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
@@ -998,6 +1001,7 @@ view.addEventListener("click", e => {
   else if (a === "report") { reportId = b.dataset.id; go(); }
   else if (a === "reportai") launch(P.reportBrief(profile, REPORTS[reportId].name, reportText), REPORTS[reportId].name);
   else if (a === "reportcopy") { copyText(reportText); toast("Report copied as text."); logAct(`Copied ${REPORTS[reportId].name}`); }
+  else if (a === "hide") { hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} const li = b.closest("li"); if (li) li.remove(); toast("Hidden. It won't show again on this phone."); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
   else if (a === "refresh") {

@@ -39,6 +39,20 @@ export function nameSearches(name, p) {
   return [forms, nameQuery(n, p)];
 }
 // Words that tell us a headline is about this reader's line of business.
+// What a reader's business is, so off-topic stories (sport, films, medicine) can be filtered unless that IS their business.
+export function guard(p) {
+  const biz = [p.industry, ...(p.sector_keywords || []), p.company, p.company_full].join(" ").toLowerCase();
+  return {
+    ctx: ctxWords(p),
+    clash: (p.name_clashes || []).map(x => String(x).toLowerCase().trim()).filter(x => x.length >= 3),
+    full: p.company_full || "",
+    allow: {
+      med: /pharma|health|hospital|medic|bio|clinic|diagnos|life ?science|drug|therap|neuro|patient/.test(biz),
+      sport: /sport|gaming|fitness|league|stadium|broadcast/.test(biz),
+      ent: /media|entertainment|film|music|broadcast|ott|studio|streaming/.test(biz)
+    }
+  };
+}
 export function ctxWords(p) {
   return [...(p.sector_keywords || []), p.industry || ""].join(" ").toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4);
 }
@@ -50,13 +64,15 @@ export function searches(id, p) {
   const country = p.country || "India";
   switch (id) {
     case "company":
-      return [p.company, ...p.competitors.slice(0, 5)].filter(Boolean)
-        .flatMap(c => nameSearches(c, p).map(q => ({ q, days: 30, label: c, must: "name", name: c, ctx: ctxWords(p) })));
+      return [
+        ...(p.company_full && p.company_full.toLowerCase() !== String(p.company).toLowerCase() ? [{ q: `"${p.company_full}"`, days: 30, label: p.company, must: "name", name: p.company, ...guard(p) }] : []),
+        ...[p.company, ...p.competitors.slice(0, 5)].filter(Boolean)
+          .flatMap(c => nameSearches(c, p).map(q => ({ q, days: 30, label: c, must: "name", name: c, ...guard(p) })))];
     case "moves": {
       const people = (p.people || []).slice(0, 10).map(person).filter(x => x.name)
-        .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name }));
+        .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name, must: "person", name: x.name, org: x.org, ...guard(p) }));
       const firms = [p.company, ...p.competitors].filter(Boolean).slice(0, 5)
-        .map(c => ({ q: nameQuery(c, p), days: 14, label: "You and your rivals", must: "move", name: c, ctx: ctxWords(p) }));
+        .map(c => ({ q: nameQuery(c, p), days: 14, label: "You and your rivals", must: "move", name: c, ...guard(p) }));
       const i = `"${ind}"`;
       return [...people, ...firms,
         { q: `${i} appointed`, days: 7, label: "Leadership changes in your industry", must: "lead" },
@@ -69,7 +85,7 @@ export function searches(id, p) {
     case "industry":
       return [{ q: `${ind} ${country}`, days: 3, label: ind },
         ...(p.sector_keywords.length ? [{ q: `${or(p.sector_keywords.slice(0, 4))} ${country}`, days: 3, label: "Sector" }] : []),
-        { q: `${ind} acquisition OR funding OR regulation`, days: 7, label: "Deals & rules" }];
+        { q: `${ind} acquisition OR funding OR regulation`, days: 7, label: "Deals & rules" }].map(x => ({ ...x, must: "topic", ...guard(p) }));
     case "india":
       return [{ q: `RBI OR "Indian economy" OR GST OR SEBI OR "Union Budget"`, days: 2, label: "Economy & policy" },
         { q: `India government policy business`, days: 2, label: "Government" }];
@@ -162,6 +178,11 @@ const TALENT = /\b(lay ?offs?|laid off|job cuts?|cuts? \d[\d,]* jobs|hiring|hire
 const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost|^list of \d+|stock price|share price|price target|company & people|quote and history|holding history|form 8\.3|share positions|death cross|golden cross|balance sheet|stock forum|stock chart|seasonal returns|options chain|income statement|cash flow statement|historical (data|prices)|key statistics|\(\w{1,8}\.\w{1,3}\) (stock|profile|holders|analysis|financials)|\bis rated (buy|sell|hold)\b/i;
 // Medical stories that collide with company acronyms (ALS the disease, not ALS Limited).
 const MED = /\b(trials?|patients?|disease|therap\w*|symptoms?|diagnos\w*|clinical|fda|mnd|amyotrophic|neuro\w*|cure|caregivers?|ice bucket|gehrig|symposium)\b/i;
+const SPORT = /\b(cricket|ipl|t20|odi|test match|wickets?|innings|football|soccer|fifa|premier league|la liga|nba|nfl|olympic\w*|tennis|grand prix|formula 1|f1|kabaddi|hockey|batsman|bowler|striker|goalkeeper|century|hat-?trick|cricketer|squad|world cup|test series|semi-?finals?|ranji)\b/i;
+const ENT = /\b(movie|film|actor|actress|bollywood|kollywood|tollywood|hollywood|box office|trailer|album|singer|celebrity|web series|ott release|reality show|bigg boss)\b/i;
+export function offTopic(t, allow = {}) {
+  return (!allow.med && MED.test(t)) || (!allow.sport && SPORT.test(t)) || (!allow.ent && ENT.test(t));
+}
 const CORP = /\b(shares?|profit|revenue|earnings|results|dividend|guidance|acquir\w*|acquisition|merger|stake|takeover|deal|contract|ceo|cfo|chair\w*|appoint\w*|directors?|board|laborator\w*|labs?|testing|inspection|certif\w*|asx|nse|bse|ipo|invest\w*|expan\w*|facility|plant|buyback|outlook|forecast|quarter\w*|record|sales|orders?)\b/i;
 const esc = w => w.replace(/[.&*+?^${}()|[\]\\]/g, "\\$&");
 // Is this headline about this company?
@@ -185,18 +206,31 @@ export function nameIn(title, name, ctx = []) {
   return CORP.test(t) || ctx.some(k => new RegExp(`\\b${esc(k)}`).test(lt));
 }
 const BIZ = /\b(partners?(hip)?|deal|wins?|won|signs?|ties? up|collaborat\w*|contract|mou|launch\w*|expands?|opens?)\b/i;
-export function keep(must, title, name, ctx) {
+export function keep(must, title, name, ctx, g = {}) {
   if (!must) return true;
-  const t = String(title || "");
+  const t = String(title || ""), lt = t.toLowerCase();
   if (NOISE.test(t)) return false;
+  // The reader's own list of look-alike meanings ("motor neurone disease") always wins.
+  if ((g.clash || []).some(c => lt.includes(c))) return false;
   if (must === "lead") return LEAD.test(t);
   if (must === "deal") return DEAL.test(t);
   if (must === "fund") return FUND.test(t);
   if (must === "talent") return TALENT.test(t);
   if (must === "exp") return EXP.test(t) && !/\b(share price|stock|ipo)\b/i.test(t);
-  if (must === "name") return nameIn(t, name, ctx);
-  if (must === "move") {
-    return nameIn(t, name, ctx) && (LEAD.test(t) || DEAL.test(t) || FUND.test(t) || BIZ.test(t));
+  if (must === "topic") return !offTopic(t, g.allow);
+  const exact = g.full && g.full.length > 3 && lt.includes(g.full.toLowerCase());
+  // Multi-word names ("Eurofins Scientific") are distinctive; one-word names also have to avoid off-topic stories.
+  const distinct = /\s/.test(String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation)\b\.?/gi, "").trim());
+  const about = exact || ((distinct || !offTopic(t, g.allow)) && nameIn(t, name, ctx));
+  if (must === "name") return about;
+  if (must === "move") return about && (LEAD.test(t) || DEAL.test(t) || FUND.test(t) || BIZ.test(t));
+  if (must === "person") {
+    // Surname must be in the headline; people without a company need a business signal too.
+    const last = String(name || "").trim().split(/\s+/).pop().toLowerCase();
+    if (!last || !new RegExp(`(^|[^a-z])${esc(last)}([^a-z]|$)`).test(lt)) return false;
+    if (offTopic(t, g.allow)) return false;
+    const org = String(g.org || "").toLowerCase().split(/\s+/)[0];
+    return (org && org.length > 2 && lt.includes(org)) || LEAD.test(t) || DEAL.test(t) || FUND.test(t) || CORP.test(t);
   }
   return true;
 }
