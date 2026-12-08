@@ -203,3 +203,20 @@ test("ask: random questions get a plain answer; business ones keep headlines", (
   const biz = P.ask(p, "How does the rate hike affect our margins?", items);
   assert.ok(biz.includes("RBI hikes repo rate"));
 });
+
+import { nameIn, nameSearches } from "../assets/desks.js";
+test("ALS the company is not ALS the disease", () => {
+  const ctx = ["testing", "inspection", "laboratory"];
+  assert.ok(!nameIn("Coya Therapeutics to Present Novel Four-Biomarker Strategy in the ALSTARS Trial at the 37th International Symposium on ALS/MND", "ALS", ctx));
+  assert.ok(!nameIn("First human trial of brain-computer interface for ALS", "ALS", ctx));
+  assert.ok(nameIn("ALS Limited Reports 110% Rise in Net Profit and Declares 23.3 Cent Interim Dividend", "ALS", ctx));
+  assert.ok(nameIn("ALS opens new testing laboratory in Perth", "ALS", ctx));
+  assert.ok(!nameIn("India tests 1,000-km-range loitering munition", "ALS", ctx));
+  assert.ok(!nameIn("Experts also warn on drone warfare", "ALS", ctx));
+  assert.ok(!keep("name", "ALS Ltd. ADR Company & People | ALSYY", "ALS", ctx));
+  assert.ok(nameIn("Intertek wins major inspection contract", "Intertek", ctx));
+  assert.equal(nameSearches("ALS", { industry: "testing" })[0].includes('"ALS Limited"'), true);
+  assert.equal(trust("https://alsnewstoday.com", ["als"]), null);
+  assert.equal(trust("https://www.alsglobal.com", ["als"]), "official");
+  assert.equal(trust("https://www.afr.com", []), "trusted");
+});

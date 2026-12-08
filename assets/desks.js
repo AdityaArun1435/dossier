@@ -30,6 +30,18 @@ function context(p) {
 export function nameQuery(name, p) {
   return ambiguous(name) && context(p) ? `"${name}" ${context(p)}` : `"${name}"`;
 }
+// Ambiguous names ("ALS", "SGS") are also searched by their corporate forms ("ALS Limited", "SGS SA").
+export function nameSearches(name, p) {
+  const n = String(name || "").trim();
+  if (!n) return [];
+  if (!ambiguous(n)) return [`"${n}"`];
+  const forms = ["Limited", "Ltd", "Group", "Global", "SA", "plc"].map(x => `"${n} ${x}"`).join(" OR ");
+  return [forms, nameQuery(n, p)];
+}
+// Words that tell us a headline is about this reader's line of business.
+export function ctxWords(p) {
+  return [...(p.sector_keywords || []), p.industry || ""].join(" ").toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4);
+}
 
 // Each search: { q, days, label, person? }
 export function searches(id, p) {
@@ -38,13 +50,13 @@ export function searches(id, p) {
   const country = p.country || "India";
   switch (id) {
     case "company":
-      return [{ q: nameQuery(p.company, p), days: 14, label: p.company, must: "name", name: p.company },
-        ...p.competitors.slice(0, 5).map(c => ({ q: nameQuery(c, p), days: 7, label: c, must: "name", name: c }))];
+      return [p.company, ...p.competitors.slice(0, 5)].filter(Boolean)
+        .flatMap(c => nameSearches(c, p).map(q => ({ q, days: 30, label: c, must: "name", name: c, ctx: ctxWords(p) })));
     case "moves": {
       const people = (p.people || []).slice(0, 10).map(person).filter(x => x.name)
         .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name }));
       const firms = [p.company, ...p.competitors].filter(Boolean).slice(0, 5)
-        .map(c => ({ q: nameQuery(c, p), days: 14, label: "You and your rivals", must: "move", name: c }));
+        .map(c => ({ q: nameQuery(c, p), days: 14, label: "You and your rivals", must: "move", name: c, ctx: ctxWords(p) }));
       const i = `"${ind}"`;
       return [...people, ...firms,
         { q: `${i} appointed`, days: 7, label: "Leadership changes in your industry", must: "lead" },
@@ -147,9 +159,33 @@ const DEAL = /\b(acquir\w*|buys?|bought|merger|merges?|stake|takeover|to buy)\b/
 const FUND = /\b(raises?|raised|secures?) (\$|rs\.?|₹|inr|usd|us\$|€|£|\d)|\b(funding|ipo|series [a-h]|valuation|pre-ipo)\b/i;
 const EXP = /\b(opens?|opened|launch\w*|inaugurat\w*|sets? up|expands?|expansion|new (office|centre|center|campus|facility|plant|hub)|data cent(re|er)s?|gcc|capability cent(re|er)|invests?|investment|to build|breaks ground|commission\w*)\b/i;
 const TALENT = /\b(lay ?offs?|laid off|job cuts?|cuts? \d[\d,]* jobs|hiring|hires?|recruit\w*|jobs?|visas?|h-1b|perm|green card|salar(y|ies)|pay (hike|rise)s?|increments?|attrition|workforce|headcount|employees|staff|talent|freshers?|restructur\w*|roles)\b/i;
-const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost|^list of \d+|stock price|share price|price target/i;
+const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost|^list of \d+|stock price|share price|price target|company & people|quote and history|holding history|form 8\.3|share positions|death cross|golden cross|\bis rated (buy|sell|hold)\b/i;
+// Medical stories that collide with company acronyms (ALS the disease, not ALS Limited).
+const MED = /\b(trials?|patients?|disease|therap\w*|symptoms?|diagnos\w*|clinical|fda|mnd|amyotrophic|neuro\w*|cure|caregivers?|ice bucket|gehrig|symposium)\b/i;
+const CORP = /\b(shares?|profit|revenue|earnings|results|dividend|guidance|acquir\w*|acquisition|merger|stake|takeover|deal|contract|ceo|cfo|chair\w*|appoint\w*|directors?|board|laborator\w*|labs?|testing|inspection|certif\w*|asx|nse|bse|ipo|invest\w*|expan\w*|facility|plant|buyback|outlook|forecast|quarter\w*|record|sales|orders?)\b/i;
+const esc = w => w.replace(/[.&*+?^${}()|[\]\\]/g, "\\$&");
+// Is this headline about this company?
+export function nameIn(title, name, ctx = []) {
+  const t = String(title || ""), lt = t.toLowerCase();
+  const words = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and)\b\.?/gi, "").trim().split(/\s+/).filter(Boolean);
+  const word = words[0] || "";
+  if (!word) return true;
+  // A short first word ("SGS Pharma") must appear as the full name, so "Syrma SGS" does not count.
+  if (words.length > 1 && ambiguous(word)) {
+    const phrase = words.slice(0, 2).join(" ").toLowerCase(), at = lt.indexOf(phrase);
+    return at >= 0 && (at === 0 || !/[a-z]/.test(lt[at - 1]));
+  }
+  if (!ambiguous(word)) return new RegExp(`(^|[^a-z])${esc(word.toLowerCase())}`).test(lt);
+  // Acronyms: capitals, whole word.
+  const caps = /^[A-Z&.]{2,6}$/.test(word);
+  if (!new RegExp(`(^|[^A-Za-z])${esc(word)}([^A-Za-z]|$)`, caps ? "" : "i").test(t)) return false;
+  // "ALS Limited" is safe. A bare "ALS" needs a business signal and no medical one.
+  if (new RegExp(`(^|[^A-Za-z])${esc(word)}\\s+(limited|ltd|group|global|sa|ag|plc|inc|holdings)\\b`, "i").test(t)) return true;
+  if (MED.test(t)) return false;
+  return CORP.test(t) || ctx.some(k => new RegExp(`\\b${esc(k)}`).test(lt));
+}
 const BIZ = /\b(partners?(hip)?|deal|wins?|won|signs?|ties? up|collaborat\w*|contract|mou|launch\w*|expands?|opens?)\b/i;
-export function keep(must, title, name) {
+export function keep(must, title, name, ctx) {
   if (!must) return true;
   const t = String(title || "");
   if (NOISE.test(t)) return false;
@@ -158,22 +194,9 @@ export function keep(must, title, name) {
   if (must === "fund") return FUND.test(t);
   if (must === "talent") return TALENT.test(t);
   if (must === "exp") return EXP.test(t) && !/\b(share price|stock|ipo)\b/i.test(t);
-  if (must === "name") {
-    const words = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b\.?/gi, "").trim().split(/\s+/).filter(Boolean);
-    const word = words[0] || "";
-    if (!word) return true;
-    // A short first word ("SGS Pharma") must appear as the full name, so "Syrma SGS" does not count.
-    if (words.length > 1 && ambiguous(word)) {
-      const phrase = words.slice(0, 2).join(" ").toLowerCase();
-      const lt = t.toLowerCase(), at = lt.indexOf(phrase);
-      return at >= 0 && (at === 0 || !/[a-z]/.test(lt[at - 1]));
-    }
-    // Acronyms must match in capitals as a whole word; other names match case-insensitively.
-    return /^[A-Z&.]{2,6}$/.test(word) ? new RegExp(`(^|[^A-Za-z])${word.replace(/[.&]/g, "\\$&")}([^A-Za-z]|$)`).test(t) : t.toLowerCase().includes(word.toLowerCase());
-  }
+  if (must === "name") return nameIn(t, name, ctx);
   if (must === "move") {
-    const word = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b/gi, "").trim().split(/\s+/)[0] || "";
-    return (!word || t.toLowerCase().includes(word.toLowerCase())) && (LEAD.test(t) || DEAL.test(t) || FUND.test(t) || BIZ.test(t));
+    return nameIn(t, name, ctx) && (LEAD.test(t) || DEAL.test(t) || FUND.test(t) || BIZ.test(t));
   }
   return true;
 }

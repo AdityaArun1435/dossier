@@ -106,7 +106,7 @@ async function fetchDesk(id, force) {
       const data = await getJSON(`/api/news?${qs}&days=${days}&n=${ss.some(s => s.must) ? 20 : 8}&own=${encodeURIComponent(own)}`);
       ss.forEach(s => {
         const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
-        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
+        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name, s.ctx)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
       });
     } catch (e) {
       ss.forEach(s => groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: [], error: "offline" }));
@@ -421,7 +421,7 @@ async function fillDesk(id, force) {
   box.innerHTML = res.groups.map(g => `
     <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
     ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
-      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : g.person ? "No news about them this month. Tap <b>What are they up to?</b> for a wider search." : "Nothing new here in the last few days."}</p>`}`).join("")
+      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : g.person ? "No news about them this month. Tap <b>What are they up to?</b> for a wider search." : "No coverage from verified outlets in this period."}</p>`}`).join("")
     + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
 const deskCache = {};
