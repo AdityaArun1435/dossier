@@ -45,6 +45,26 @@ function logAct(what) {
 }
 const applyMask = () => document.body.classList.toggle("mask", !!prefs.mask);
 
+// Theme: auto follows the phone; light and dark are the reader's choice.
+const ICONS = {
+  auto: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
+  light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  dark: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>'
+};
+function applyTheme() {
+  const t = prefs.theme || "auto";
+  if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const b = $("themeBtn"); b.innerHTML = ICONS[t];
+  b.setAttribute("aria-label", `Theme: ${t === "auto" ? "follows your phone" : t}. Tap to change.`);
+  const dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content", dark ? "#14120f" : "#f5f1e8"));
+}
+$("themeBtn").addEventListener("click", () => {
+  const order = ["auto", "light", "dark"], t = order[(order.indexOf(prefs.theme || "auto") + 1) % 3];
+  prefs.theme = t; savePrefs(); applyTheme();
+  toast(t === "auto" ? "Theme follows your phone." : `${t[0].toUpperCase() + t.slice(1)} mode.`, 1800);
+});
+
 function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
   return Promise.resolve(legacyCopy(text));
@@ -176,6 +196,8 @@ function openSheet(html) {
 function closeSheet() { $("sheet").hidden = true; $("sheetBack").hidden = true; pending = null; }
 $("sheetBack").addEventListener("click", closeSheet);
 $("sheet").addEventListener("click", e => {
+  const lz = e.target.closest("[data-lens]");
+  if (lz) { setProfile({ ...profile, lensRole: lz.dataset.lens }); closeSheet(); go(); toast(`Now ranked for the ${role(lz.dataset.lens).full}.`); return; }
   const b = e.target.closest("[data-prov]");
   if (b && pending) { const p = pending, t = pendingTitle; closeSheet(); pendingTitle = t; sendTo(b.dataset.prov, p); }
 });
@@ -257,12 +279,13 @@ PAGES.front = () => {
   return `
   ${profile.sample ? `<p class="meta">You're viewing a sample profile<span class="sample-flag">Sample</span> <a href="#setup" class="linkbtn">Set up yours</a></p>` : ""}
   <div class="briefbar">
-    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving around ${esc(profile.company)} today, ranked for a ${esc(role(profile.lensRole).name)}.</p>
+    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving around ${esc(profile.company)} today, ranked for you as ${esc(role(profile.lensRole).name)}.</p>
     ${lenSeg()}
     <button class="btn block" data-act="brief">Brief me in ${esc(L.label.toLowerCase() === "deep dive" ? "depth" : L.label)}</button>
     <button class="btn ghost block" style="margin-top:8px" data-act="nextmoves">My next moves as ${esc(role(profile.lensRole).name)}</button>
   </div>
-  <div class="strip" id="strip" aria-label="Markets">${MARKETS.slice(0, 5).map(([, n]) => `<div class="tick"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("")}</div>
+  <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack">${tapeList().map(([, n]) => `<div class="tq"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("").repeat(2)}</div></div>
+  <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap the tape to pause.</p>
   <div id="frontNews">${skeleton(6)}</div>
   <div class="section-title"><h3>Your desk</h3></div>
   <div class="actions">
@@ -277,7 +300,7 @@ PAGES.front = () => {
 
 async function fillFront(force) {
   const box = $("frontNews"); if (!box) return;
-  fillStrip(force);
+  fillTape(force);
   let items;
   try { items = await frontItems(force); } catch { items = []; }
   if (!$("frontNews")) return;
@@ -301,6 +324,28 @@ function liveStats() {
   const items = Object.keys(memo).filter(k => k.startsWith("desk:")).flatMap(k => deskItems(memo[k]));
   const srcs = new Set(items.map(i => i.source)), searchesN = Object.keys(memo).filter(k => k.startsWith("desk:")).reduce((n, k) => n + memo[k].groups.length, 0);
   return items.length ? `Built from ${items.length} live headlines from ${srcs.size} publishers across ${searchesN} searches.` : "";
+}
+
+const tapeList = () => [["^NSEI", "Nifty 50"], ["^BSESN", "Sensex"], ["^NSEBANK", "Bank Nifty"], ["INR=X", "USD/INR"], ["BZ=F", "Brent"], ["GC=F", "Gold"],
+  ["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"], ["^N225", "Nikkei"], ["^HSI", "Hang Seng"], ["^TNX", "US 10Y"], ...(profile ? profile.stock_tickers.map(t => [t, t.replace(/\.(NS|BO)$/, "")]) : [])].slice(0, 16);
+let tapePrev = {}, tapeTimer = null;
+async function fillTape(force) {
+  const track = $("tapeTrack"); if (!track) { clearInterval(tapeTimer); tapeTimer = null; return; }
+  const list = tapeList();
+  try {
+    const qs = await fetchQuotes(list.map(x => x[0]), force);
+    if (!$("tapeTrack")) return;
+    const html = list.map(([s, n]) => {
+      const q = qs.find(x => x.symbol === s) || {};
+      if (q.price == null) return "";
+      const up = (q.pct || 0) >= 0, was = tapePrev[s], flash = was != null && was !== q.price ? (q.price > was ? " flash-up" : " flash-down") : "";
+      tapePrev[s] = q.price;
+      return `<a class="tq${flash}" href="#markets"><b>${esc(n)}</b><span>${fmt(q.price)}${s === "^TNX" ? "%" : ""}</span><em class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(q.pct || 0))}%</em>${spark((q.spark || []).slice(-20), up)}</a>`;
+    }).join("");
+    track.innerHTML = html + html;
+    track.style.setProperty("--dur", `${Math.max(30, list.length * 6)}s`);
+  } catch {}
+  if (!tapeTimer) tapeTimer = setInterval(() => fillTape(true), 60000);
 }
 
 async function fillStrip(force) {
@@ -382,6 +427,8 @@ const deskCache = {};
 PAGES.markets = () => `
   <div class="page-head"><div class="kicker">Markets</div><h2>The numbers that matter</h2>
   <p class="lede">Indices, the rupee, oil and gold${profile.stock_tickers.length ? ", plus your watchlist" : ""}.</p></div>
+  <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack"></div></div>
+  <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute.</p>
   <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="marketsai">Explain today's markets for me</button><button class="btn ghost small" data-act="refresh">Refresh</button></div>
   <div class="section-title"><h3>Benchmarks</h3></div><div id="mBench">${skeleton(5)}</div>
   ${profile.stock_tickers.length ? `<div class="section-title"><h3>Your watchlist</h3><a href="#profile">Edit</a></div><div id="mWatch">${skeleton(3)}</div>` : ""}
@@ -836,6 +883,8 @@ PAGES.profile = () => `
   <div class="pick" role="group" aria-label="Your lens" style="margin-top:10px">${ROLES.map(r => `<button data-act="picklens" data-id="${r.id}" aria-pressed="${profile.lensRole === r.id}" title="${esc(r.full)}">${esc(r.name)}</button>`).join("")}</div>
   <div class="section-title"><h3>Your AI app</h3></div>
   <div class="pick" role="group" aria-label="AI app" style="margin-top:12px">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div>
+  <div class="section-title"><h3>Appearance</h3></div>
+  <div class="seg" role="group" aria-label="Theme" style="margin-top:12px">${[["auto", "Match phone"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button data-act="theme" data-t="${k}" aria-pressed="${(prefs.theme || "auto") === k}">${l}</button>`).join("")}</div>
   <div class="section-title"><h3>Presenting</h3></div>
   <label class="toggle"><input type="checkbox" data-act="mask" ${prefs.mask ? "checked" : ""}> <span>Hide figures on screen (blurs numbers until you turn it off)</span></label>
   <div class="section-title"><h3>Default brief length</h3></div><div style="margin-top:12px">${lenSeg()}</div>
@@ -878,7 +927,9 @@ function go() {
   $("tabs").hidden = !profile || r === "setup" || r === "manual";
   $("avatar").hidden = !profile;
   if (profile) $("avatar").textContent = initials(profile);
-  $("mastEdition").textContent = profile ? `${profile.city} edition · for ${profile.role}` : "Private morning brief";
+  $("mastEdition").textContent = profile ? `${profile.city} edition ·` : "Private morning brief";
+  $("lensBtn").hidden = !profile;
+  if (profile) $("lensBtn").textContent = `Ranked for ${role(profile.lensRole).name}`;
   document.title = r === "front" || r === "setup" ? "Dossier · Your private morning brief" : `Dossier · ${(view.querySelector("h2") || {}).textContent || ""}`;
   scrollTo(0, 0);
   applyMask();
@@ -893,6 +944,7 @@ function go() {
   if (r === "lab") fillLab();
   if (r === "costs") fillCosts();
   if (r === "reports") fillReport();
+  if (r === "markets") fillTape();
   if (r === "markets") { fillQuotes($("mBench"), MARKETS); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
 }
 
@@ -906,6 +958,8 @@ function setProfile(p) {
 
 // ---------- events ----------
 view.addEventListener("click", e => {
+  const tp = e.target.closest(".tape");
+  if (tp && !e.target.closest("a")) { tp.classList.toggle("paused"); return; }
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
   if (a === "story") { const it = REG[+b.dataset.i]; if (it) launch(P.story(profile, it), "What it means for you", it.title); }
@@ -933,6 +987,7 @@ view.addEventListener("click", e => {
   else if (a === "ratesai") launch(P.ratesBrief(profile, (ratesData ? ratesData.banks : []).map(b => `${b.bank}: ${b.measure} ${b.rate}, last move ${b.last}, next meeting ${b.next} (${b.source})`)), "Rates, explained for you");
   else if (a === "dealsai") launch(P.dealsBrief(profile, forPrompt(deskCache.deals ? deskItems(deskCache.deals) : [])), "Deals, explained for you");
   else if (a === "expai") launch(P.expansionBrief(profile, forPrompt(deskCache.expansion ? deskItems(deskCache.expansion) : [])), "Where to expand next");
+  else if (a === "theme") { prefs.theme = b.dataset.t; savePrefs(); applyTheme(); view.querySelectorAll("[data-act=theme]").forEach(x => x.setAttribute("aria-pressed", x.dataset.t === prefs.theme)); }
   else if (a === "mask") { prefs.mask = b.checked; savePrefs(); applyMask(); toast(prefs.mask ? "Figures hidden." : "Figures shown."); }
   else if (a === "clearlog") { store(LOGK, []); go(); }
   else if (a === "preset") { const pr = LAB.PRESETS.find(x => x.id === b.dataset.id); labS = { ...pr.s }; labName = pr.name; go(); }
@@ -1008,6 +1063,10 @@ view.addEventListener("input", e => {
 let costT;
 
 $("avatar").addEventListener("click", () => (location.hash = "#profile"));
+$("lensBtn").addEventListener("click", () => {
+  openSheet(`<h3 id="sheetTitle">Read Dossier as…</h3><p class="sub">Changes what comes first, which desks lead, and how your AI frames advice.</p>
+    <div class="lenses">${ROLES.map(r => `<button data-lens="${r.id}" aria-pressed="${profile.lensRole === r.id}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></button>`).join("")}</div>`);
+});
 addEventListener("hashchange", () => { closeSheet(); go(); });
 
 // ---------- install + offline shell ----------
@@ -1016,4 +1075,6 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInsta
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
 
 $("mastDate").textContent = P.today();
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
 go();

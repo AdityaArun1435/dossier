@@ -17,16 +17,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/style.css">
+<script>try{var t=JSON.parse(localStorage.getItem("dossier.prefs.v1")||"{}").theme;if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <a class="skip" href="#view">Skip to content</a>
 <header class="mast" id="mast">
   <div class="mast-top">
     <span class="mast-date" id="mastDate"></span>
-    <button class="avatar" id="avatar" aria-label="Your profile" hidden></button>
+    <span class="mast-btns"><button class="icon-btn" id="themeBtn" aria-label="Switch light or dark mode"></button><button class="avatar" id="avatar" aria-label="Your profile" hidden></button></span>
   </div>
   <h1 class="mast-name"><a href="#front">Dossier</a></h1>
-  <div class="mast-rule"><span id="mastEdition">Private morning brief</span></div>
+  <div class="mast-rule"><span id="mastEdition">Private morning brief</span><button class="lens-btn" id="lensBtn" hidden></button></div>
 </header>
 
 <main id="view" tabindex="-1"></main>
