@@ -158,3 +158,26 @@ test("talent filter and deal sizes on real headlines", () => {
   const v = dealValue("Fortis Healthcare to Acquire Gleneagles India in INR 2,182 Cr Deal", { INR: 92.5 });
   assert.ok(Math.abs(v - 21820000000 / 92.5) < 1);
 });
+
+import { trust } from "../lib/trusted.js";
+import { ambiguous, nameQuery } from "../assets/desks.js";
+test("trust: only established publishers and official sources", () => {
+  assert.equal(trust("https://economictimes.indiatimes.com"), "trusted");
+  assert.equal(trust("https://auto.economictimes.indiatimes.com"), "trusted");
+  assert.equal(trust("https://www.reuters.com"), "trusted");
+  assert.equal(trust("https://www.instagram.com"), null);
+  assert.equal(trust("https://theopenpress.in"), null);
+  assert.equal(trust("https://www.prnewswire.com"), "release");
+  const xml = '<rss><item><title>A - Instagram</title><link>https://x.com/a</link><source url="https://www.instagram.com">Instagram</source></item><item><title>B - Mint</title><link>https://x.com/b</link><source url="https://www.livemint.com">Mint</source></item></rss>';
+  assert.deepEqual(parseRss(xml, 10, { trustedOnly: true }).map(i => i.title), ["B"]);
+  assert.equal(parseRss(xml, 10).length, 2);
+});
+test("names: short or acronym names get industry context and must appear in the headline", () => {
+  const p = normalise({ ...SAMPLE, company: "SGS", industry: "Pharmaceuticals", sector_keywords: [] });
+  assert.ok(ambiguous("SGS") && ambiguous("ABB Ltd") && !ambiguous("Infosys") && !ambiguous("Tata Motors"));
+  assert.equal(nameQuery("SGS", p), '"SGS" Pharmaceuticals');
+  assert.equal(nameQuery("Infosys", p), '"Infosys"');
+  assert.ok(keep("name", "SGS Pharma posts record quarter", "SGS"));
+  assert.ok(!keep("name", "State launches sgs welfare scheme", "SGS"));
+  assert.ok(!keep("name", "Siemens expands Pune plant", "Infosys Ltd"));
+});

@@ -18,6 +18,19 @@ export function person(entry) {
   return m ? { name: m[1].trim(), org: (m[2] || "").trim() } : { name: String(entry || "").trim(), org: "" };
 }
 
+// Short or acronym names ("SGS", "ABB", "L&T") match unrelated stories, so they get industry context.
+export function ambiguous(name) {
+  const n = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india)\b\.?/gi, "").trim();
+  return !/\s/.test(n) && (n.length <= 5 || /^[A-Z&.]+$/.test(n));
+}
+function context(p) {
+  const k = (p.sector_keywords && p.sector_keywords[0]) || p.industry || "";
+  return k.split(/\s+/).slice(0, 2).join(" ");
+}
+export function nameQuery(name, p) {
+  return ambiguous(name) && context(p) ? `"${name}" ${context(p)}` : `"${name}"`;
+}
+
 // Each search: { q, days, label, person? }
 export function searches(id, p) {
   if (/^(region-|deals$|expansion$|talent$)/.test(id)) return toolSearches(id, p);
@@ -25,13 +38,13 @@ export function searches(id, p) {
   const country = p.country || "India";
   switch (id) {
     case "company":
-      return [{ q: `"${p.company}"`, days: 14, label: p.company },
-        ...p.competitors.slice(0, 5).map(c => ({ q: `"${c}"`, days: 7, label: c }))];
+      return [{ q: nameQuery(p.company, p), days: 14, label: p.company, must: "name", name: p.company },
+        ...p.competitors.slice(0, 5).map(c => ({ q: nameQuery(c, p), days: 7, label: c, must: "name", name: c }))];
     case "moves": {
       const people = (p.people || []).slice(0, 10).map(person).filter(x => x.name)
         .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name }));
       const firms = [p.company, ...p.competitors].filter(Boolean).slice(0, 5)
-        .map(c => ({ q: `"${c}"`, days: 14, label: "You and your rivals", must: "move", name: c }));
+        .map(c => ({ q: nameQuery(c, p), days: 14, label: "You and your rivals", must: "move", name: c }));
       const i = `"${ind}"`;
       return [...people, ...firms,
         { q: `${i} appointed`, days: 7, label: "Leadership changes in your industry", must: "lead" },
@@ -145,6 +158,12 @@ export function keep(must, title, name) {
   if (must === "fund") return FUND.test(t);
   if (must === "talent") return TALENT.test(t);
   if (must === "exp") return EXP.test(t) && !/\b(share price|stock|ipo)\b/i.test(t);
+  if (must === "name") {
+    const word = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b\.?/gi, "").trim().split(/\s+/)[0] || "";
+    if (!word) return true;
+    // Acronyms must match in capitals as a whole word; other names match case-insensitively.
+    return /^[A-Z&.]{2,6}$/.test(word) ? new RegExp(`(^|[^A-Za-z])${word.replace(/[.&]/g, "\\$&")}([^A-Za-z]|$)`).test(t) : t.toLowerCase().includes(word.toLowerCase());
+  }
   if (must === "move") {
     const word = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and|&)\b/gi, "").trim().split(/\s+/)[0] || "";
     return (!word || t.toLowerCase().includes(word.toLowerCase())) && (LEAD.test(t) || DEAL.test(t) || FUND.test(t) || BIZ.test(t));

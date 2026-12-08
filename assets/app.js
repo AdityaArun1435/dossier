@@ -212,7 +212,7 @@ function storyLi(it, showDesk, hidden) {
   return `<li class="story"${hidden ? " hidden" : ""}>
     ${showDesk ? `<div class="kicker">${esc(it.deskName || it.label)}</div>` : ""}
     <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a></h4>
-    <div class="row"><span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
+    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
@@ -240,7 +240,7 @@ const install = () => {
     : "In Chrome, open the menu (⋮) and tap <b>Add to Home screen</b>."}</div>`;
 };
 
-const foot = () => `<div class="foot">News headlines come from Google News and link to the original publishers. Market data from Yahoo Finance, may be delayed. Your profile is saved only on this device. Answers are written by the AI app you choose and can contain mistakes: check anything you act on.</div>`;
+const foot = () => `<div class="foot">Headlines are found through Google News and shown only from established publishers and official sources; company press releases are labelled. Market data from Yahoo Finance, may be delayed. Your profile is saved only on this device. Answers are written by the AI app you choose and can contain mistakes: check anything you act on.</div>`;
 
 // ---------- pages ----------
 const PAGES = {};

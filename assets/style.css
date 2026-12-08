@@ -322,3 +322,4 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .pulse-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:6px;animation:pd 2s infinite;vertical-align:1px}
 @keyframes pd{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--up) 60%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:none}}
 .tape-note{margin:8px 0 0;font-size:12px}
+.rel{font-weight:600;color:var(--accent);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
