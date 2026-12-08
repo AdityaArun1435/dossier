@@ -1,7 +1,7 @@
 // Offline shell for Dossier. News and markets always come from the network.
 const CACHE = "dossier-v1";
 const SHELL = ["/", "/index.html", "/assets/style.css", "/assets/app.js", "/assets/profile.js", "/assets/prompts.js",
-  "/assets/providers.js", "/assets/desks.js", "/manifest.webmanifest", "/icons/icon-192.png"];
+  "/assets/providers.js", "/assets/desks.js", "/manifest.webmanifest"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
@@ -9,7 +9,7 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;
+  if (e.request.method !== "GET" || u.origin !== location.origin || (u.pathname.startsWith("/api/") && u.pathname !== "/api/icon")) return;
   // Network first so updates land immediately; fall back to the cached shell offline.
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
