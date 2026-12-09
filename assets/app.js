@@ -223,10 +223,12 @@ const hiddenSet = (() => { try { return new Set(JSON.parse(localStorage.getItem(
 const hkey = t => String(t || "").toLowerCase().slice(0, 70);
 function storyLi(it, showDesk, hidden) {
   const i = reg(it);
+  const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? esc(it.deskName || it.label) : ""}${it.why ? `<span class="chip">${esc(it.why)}</span>` : ""}</div>` : "";
   return `<li class="story"${hidden ? " hidden" : ""}>
-    ${showDesk ? `<div class="kicker">${esc(it.deskName || it.label)}</div>` : ""}
-    <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a></h4>
-    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><span class="acts"><button class="nr" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Not relevant, hide this story">Not relevant</button><button class="why" data-act="story" data-i="${i}">What it means for me →</button></span></div></li>`;
+    <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
+    ${kick}
+    <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(W.cleanTitle(it.title))}</a></h4>
+    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
@@ -301,6 +303,7 @@ PAGES.front = () => {
   <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack">${tapeList().map(([, n]) => `<div class="tq"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("").repeat(2)}</div></div>
   <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap the tape to pause.</p>
   <div id="frontNews">${skeleton(6)}</div>
+  ${(profile.watch || []).length ? `<div id="frontRivals"></div>` : ""}
   <div class="section-title"><h3>Your desk</h3></div>
   <div class="actions">
     <a class="act" href="#prep"><span class="kicker">Meeting Prep</span><b>Brief me before a meeting</b><small>One page on any company or person.</small></a>
@@ -315,6 +318,7 @@ PAGES.front = () => {
 async function fillFront(force) {
   const box = $("frontNews"); if (!box) return;
   fillTape(force);
+  fillFrontRivals(force);
   let items;
   try { items = await frontItems(force); } catch { items = []; }
   if (!$("frontNews")) return;
@@ -333,6 +337,16 @@ async function fillFront(force) {
     <p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} Ranked for the ${esc(role(profile.lensRole).full)} of ${esc(profile.company)}.</p>`;
 }
 let frontCache = [];
+// The three rival stories that matter most, so they're on the front page without a click.
+async function fillFrontRivals(force) {
+  const box = $("frontRivals"); if (!box) return;
+  let res; try { res = await fetchWatch(force); } catch { return; }
+  if (!$("frontRivals")) return;
+  watchData = res;
+  const top = [...res.items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0)).slice(0, 3);
+  box.innerHTML = `<div class="section-title"><h3>Your rivals</h3><a class="linkbtn" href="#watch">All ${(profile.watch || []).length} →</a></div>
+    ${top.length ? `<ul class="stories">${top.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">No verified news about your rivals in the last ${watchDays} days.</p>`}`;
+}
 // How much live data the page is built from right now.
 function liveStats() {
   const items = Object.keys(memo).filter(k => k.startsWith("desk:")).flatMap(k => deskItems(memo[k]));
@@ -969,12 +983,14 @@ async function fetchWatch(force) {
       });
     } catch { b.forEach(j => failed.add(j.ci)); }
   }));
-  const seen = new Set(hiddenSet), out = [];
+  const seen = new Set(hiddenSet), out = [], field = W.fieldWords(profile);
   items.sort((a, b) => (b.time || 0) - (a.time || 0)).forEach(it => {
     const key = it.title.toLowerCase().slice(0, 70);
     if (seen.has(key)) return; seen.add(key);
-    const c = list[it.ci];
-    out.push({ ...it, company: W.names(c)[0], label: W.names(c)[0], cat: W.classify(it.title) });
+    const c = list[it.ci], cat = W.classify(it.title), r = W.rate(it.title, cat, field, W.names(c));
+    // General chatter with no link to the reader's field is left out.
+    if (r.score < 2) return;
+    out.push({ ...it, company: W.names(c)[0], label: W.names(c)[0], cat, score: r.score, why: r.why });
   });
   const res = { at: Date.now(), items: out, failed: [...failed] };
   memo[k] = res;
@@ -994,16 +1010,19 @@ function renderWatch() {
   const list = profile.watch || [];
   const items = watchData.items;
   const block = (title, its, sub, empty) => `<div class="section-title"><h3>${esc(title)}</h3>${sub ? `<span class="meta">${esc(sub)}</span>` : ""}</div>
-    ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 4)).join("")}</ul>${its.length > 4 ? `<button class="linkbtn" data-act="more">Show ${its.length - 4} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
+    ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
   let html;
+  const ranked = arr => [...arr].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0));
   if (watchView === "topic") {
-    const cats = [...W.CATS, W.OTHER];
-    html = cats.map(c => { const its = items.filter(i => i.cat === c.id); return c.id === "other" && !its.length ? "" : block(c.name, its, its.length ? `${its.length} ${its.length === 1 ? "story" : "stories"}` : "", "No verified news on this in the period."); }).join("");
+    const top = ranked(items).slice(0, 5);
+    const topKeys = new Set(top.map(i => i.link));
+    html = top.length ? `<div class="section-title"><h3>Top for you</h3><span class="meta">most relevant to ${esc(profile.company)}</span></div><ul class="stories">${top.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">No verified news about your rivals in this period.</p>`;
+    html += W.CATS.map(c => { const its = ranked(items.filter(i => i.cat === c.id && !topKeys.has(i.link))); return its.length ? block(c.name, its, `${its.length} more`, "") : ""; }).join("");
     const quiet = list.filter((c, ci) => !items.some(i => i.ci === ci)).map(c => W.names(c)[0]);
-    if (quiet.length) html += `<p class="note">No verified news in this period: ${esc(quiet.join(", "))}. Smaller private firms publish rarely; tap a name under <b>By company</b> to ask your AI.</p>`;
+    if (quiet.length) html += `<p class="note">No verified news in this period: ${esc(quiet.join(", "))}. Smaller private firms publish rarely; use <b>By company</b> to ask your AI about one.</p>`;
   } else {
     html = list.map((c, ci) => {
-      const its = items.filter(i => i.ci === ci);
+      const its = ranked(items.filter(i => i.ci === ci));
       return `<div class="section-title"><h3>${esc(W.names(c).join(" / "))}</h3><button data-act="watchone" data-ci="${ci}">What are they up to?</button></div>
         ${c.site ? `<p class="meta" style="margin:2px 0 0"><a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>${c.ticker ? ` · ${esc(c.ticker)}` : ""}</p>` : ""}
         ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${watchData.failed.includes(ci) ? "Couldn't reach the news feed for this one." : "No verified news in this period."}</p>`}`;
@@ -1016,7 +1035,7 @@ async function fillWatchMoves(force) {
   const box = $("watchMoves"); if (!box) return;
   const list = profile.watch || [];
   const rows = list.filter(c => c.ticker).map(c => ({ name: W.names(c)[0], ticker: c.ticker }));
-  if (profile.company_ticker) rows.push({ name: `${profile.company} (you)`, ticker: profile.company_ticker, own: true });
+  if (profile.company_ticker && !profile.sample) rows.push({ name: `${profile.company} (you)`, ticker: profile.company_ticker, own: true });
   if (!rows.length) { box.innerHTML = ""; return; }
   box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3><span class="meta">loading…</span></div>`;
   const syms = [...new Set(rows.map(r => r.ticker))];
@@ -1027,10 +1046,10 @@ async function fillWatchMoves(force) {
   if (!watchMoves.length) { box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3></div><p class="empty">Couldn't load share prices right now.</p>`; return; }
   const span = Math.max(5, ...watchMoves.map(m => Math.abs(m.pct)));
   box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3><span class="meta">last ${watchDays} days</span></div>
-    <ol class="moves">${watchMoves.map(m => { const w = Math.abs(m.pct) / span * 50; return `<li class="${m.own ? "own" : ""}">
+    <ol class="moves">${watchMoves.map(m => { const flat = Math.abs(m.pct) < 0.05, up = m.pct > 0, w = Math.abs(m.pct) / span * 50; return `<li class="${m.own ? "own" : ""}">
       <span class="mv-n">${esc(m.name)}</span>
-      <span class="mv-b"><i class="${m.pct >= 0 ? "up" : "down"}" style="${m.pct >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span>
-      <b class="mv-v ${m.pct >= 0 ? "up" : "down"}">${m.pct >= 0 ? "+" : "−"}${fmt(Math.abs(m.pct), 1)}%</b></li>`; }).join("")}</ol>
+      <span class="mv-b"><i style="${up ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span>
+      <b class="mv-v ${flat ? "" : up ? "up" : "down"}">${flat ? "0.0" : `${up ? "+" : "−"}${fmt(Math.abs(m.pct), 1)}`}%</b></li>`; }).join("")}</ol>
     <p class="note">Daily closes from Yahoo Finance; may be delayed. Private rivals have no share price.</p>`;
 }
 

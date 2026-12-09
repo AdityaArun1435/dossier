@@ -281,3 +281,16 @@ test("watch: a name-only rival survives a save and a shared link", () => {
   assert.equal(WT.parseWatch(WT.watchText(l)).length, 2);
   assert.equal(WT.readImport(new URL(WT.importLink("https://x.app", l, "")).hash).list.length, 2);
 });
+test("watch: junk dropped, relevance tied to the reader's field, clean titles", () => {
+  const f = WT.fieldWords({ industry: "Testing, inspection and certification", sector_keywords: ["laboratory testing"] });
+  assert.ok(!keep("topic", "Thermo Fisher’s CEO Sold $7 Million of Stock. Should Investors Worry?", "", [], {}));
+  assert.ok(!keep("topic", "Thermo Fisher Scientific to Participate in UBS 2026 CEO Call Series on November 19, 2026", "", [], {}));
+  assert.ok(keep("topic", "SGS to acquire Deibel Laboratories", "", [], {}));
+  const t = "Charles River to acquire Frontage bioanalysis unit for $470 million";
+  const r = WT.rate(t, WT.classify(t), f, ["Charles River Laboratories"]);
+  assert.ok(r.score >= 8); assert.equal(r.why, "Deal · bioanalysis");
+  assert.equal(WT.rate("Vimta Labs shares rise", "market", f, ["Vimta Labs"]).field, false);
+  assert.equal(WT.classify("Catalent names Wetteny Joseph Group President"), "lead");
+  assert.equal(WT.classify("Thermo Fisher CEO says tariffs bite"), "other");
+  assert.equal(WT.cleanTitle("Intertek (LSE:ITRK) Trades Near EQT Offer - Simply Wall St"), "Intertek Trades Near EQT Offer");
+});

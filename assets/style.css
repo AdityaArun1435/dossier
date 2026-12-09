@@ -324,8 +324,6 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .tape-note{margin:8px 0 0;font-size:12px}
 .rel{font-weight:600;color:var(--accent);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 
-.acts{display:flex;align-items:center;gap:14px;margin-left:auto}
-.nr{border:0;background:none;color:var(--mute);font-size:12px;padding:6px 0;min-height:32px;white-space:nowrap}
 
 /* Competitor Watch: share moves as bars either side of zero */
 .moves{list-style:none;margin:10px 0 0;padding:0}
@@ -338,3 +336,11 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .moves li.own .mv-b i{background:var(--accent);opacity:1}
 .mv-v{font:600 13.5px var(--sans);text-align:right}
 .mv-v.up{color:var(--up)}.mv-v.down{color:var(--down)}
+
+/* Story extras: why-it-matters chip and a quiet hide control */
+.story{position:relative}
+.hide-x{position:absolute;top:10px;right:-6px;width:32px;height:32px;border:0;background:none;color:var(--mute);font-size:18px;line-height:1;opacity:.45;border-radius:50%}
+.hide-x:hover,.hide-x:focus-visible{opacity:1;background:var(--paper2)}
+.story h4,.story .kicker{padding-right:28px}
+.chip{display:inline-block;margin-left:10px;padding:1px 7px;border:1px solid var(--rule2);border-radius:999px;font:600 10.5px/1.6 var(--sans);letter-spacing:.04em;text-transform:none;color:var(--ink2);vertical-align:1px}
+.story .kicker .chip:first-child{margin-left:0}

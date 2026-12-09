@@ -7,10 +7,11 @@ const TICKER = /^[\^A-Za-z0-9.=\-&]{1,24}$/;
 
 // Order matters: a headline goes into the first category it fits.
 export const CATS = [
-  { id: "deal", name: "Mergers & acquisitions", re: /\b(acquir\w*|acquisition|merger|merges?|merged|takeover|take-private|buyout|buy-out|stake in|divest\w*|offer for|bid for|to buy|agrees to buy|sale of)\b/i },
-  { id: "lead", name: "Leadership changes", re: /\b(appoint\w*|names|named|hires?|hired|ceo|cfo|coo|cto|chief \w+ officer|president|chair(man|woman|person)?|managing director|steps? down|resign\w*|retire\w*|succeed\w*|successor|joins as|leadership)\b/i },
+  { id: "deal", name: "Mergers & acquisitions", re: /\b(acquir\w*|acquisition|merger|merges?|merged|takeover|take-private|buyout|buy-out|stake in|divest\w*|offer for|bid for|to buy|agrees to buy|sale of|deal)\b/i },
+  { id: "lead", name: "Leadership changes", re: /\b(appoint\w*|names\b.*\b(ceo|cfo|coo|cto|chief|president|chair\w*|head|director|officer|md)\b|named (as )?(new |interim )?(ceo|cfo|coo|cto|chief|president|chair\w*|head|managing director|md)|hires?|hired|joins .* as|steps? down|stepping down|resign\w*|retire\w*|succeed\w*|successor|promot\w*|new (ceo|cfo|coo|cto|chief|president|chair\w*|head|managing director)|to (lead|head)\b|exits?\b|takes .*\brole|expanded role|new role)\b/i },
+  { id: "reg", name: "Regulation & risk", re: /\b(restricted list|blacklist|entity list|ban(s|ned)?|sanction\w*|biosecure|lawsuit|sued|court|probe|investigat\w*|fine[ds]?|penalt\w*|warning letter|recall\w*|regulator\w*|antitrust|competition authority|cma|ftc|sec charges)\b/i },
   { id: "ai", name: "AI, automation & technology", re: /\b(ai|a\.i\.|artificial intelligence|machine learning|automat\w*|robot\w*|digital\w*|software|platform|nvidia|generative|genai|lims|technolog\w*|innovat\w*|patent\w*|breakthrough|first-of-its-kind|world's first|world-first)\b/i },
-  { id: "launch", name: "New products, services & marketing", re: /\b(launch\w*|introduc\w*|unveil\w*|rolls? out|new (service|services|lab|laboratory|facility|site|offering|product|test|assay|capabilit\w*|centre|center|hub)|opens?|opening|expands?|expansion|partner\w*|collaborat\w*|alliance|agreement|contract|wins?|selected|campaign|brand\w*|certif\w*|accredit\w*|approv\w*|invest\w*)\b/i },
+  { id: "launch", name: "New products, services & marketing", re: /\b(launch\w*|introduc\w*|unveil\w*|rolls? out|new (service|services|lab|laboratory|facility|site|offering|product|test|assay|capabilit\w*|centre|center|hub)|opens?|opening|expand\w*|expansion|doubl\w*|capacity|new facility|partner\w*|collaborat\w*|alliance|agreement|contract|wins?|selected|campaign|brand\w*|certif\w*|accredit\w*|approv\w*|invest\w*)\b/i },
   { id: "market", name: "Results & share market", re: /\b(shares?|stock|price target|target price|rating|upgrade\w*|downgrade\w*|overweight|underweight|outperform|underperform|buy rating|results?|earnings|revenue|profit|ebitda|margin|guidance|outlook|dividend|buyback|repurchase\w*|convertible|notes offering|ipo|record high|quarter|q[1-4]|fy\d\d|h[12] |half-year|half year)\b/i }
 ];
 export const OTHER = { id: "other", name: "Other news" };
@@ -102,3 +103,38 @@ export function readImport(hash) {
   return list.length ? { list, own: TICKER.test(own) ? own : "" } : null;
 }
 
+
+// Headlines as the reader should see them: no publisher tail, no ticker codes.
+export function cleanTitle(t) {
+  return String(t || "")
+    .replace(/\s+[-|–]\s+[^-|–]{2,40}$/, "")
+    .replace(/\s*\((NYSE|NASDAQ|LSE|ENXTPA|EPA|SWX|SIX|HKEX|ASX|NSE|BSE|NSEI|BOM|XETRA|TSE)\s*:\s*[A-Z0-9.]+\)/gi, "")
+    .replace(/\s*\([A-Z0-9]{1,6}\.[A-Z]{1,3}\)/g, "")
+    .replace(/\s{2,}/g, " ").trim();
+}
+
+// Words that tie a story to the reader's own line of work.
+const FIELDS = [
+  [/test|lab|inspect|certif|analyt|tic\b/, ["laboratory", "laboratories", "lab", "labs", "testing", "test", "analytical", "bioanalysis", "bioanalytical", "inspection", "certification", "accreditation", "food safety", "environmental", "pharma", "pharmaceutical", "clinical", "cro", "cdmo", "assay", "microbiology", "quality control", "biopharma", "dmpk", "toxicology", "sterility", "mining", "geochemistry", "minerals"]],
+  [/pharma|bio|drug|life science/, ["clinical", "trial", "fda", "drug", "biologics", "cdmo", "cro", "manufacturing", "api"]],
+  [/it services|software|tech|digital/, ["ai", "cloud", "deal", "contract", "outsourcing", "gcc", "digital"]],
+  [/auto|manufactur|industrial/, ["plant", "capacity", "ev", "supply chain", "automation", "factory"]]
+];
+export function fieldWords(p) {
+  const base = [p.industry, ...(p.sector_keywords || []), p.company].join(" ").toLowerCase();
+  const w = new Set(base.split(/[^a-z]+/).filter(x => x.length >= 4 && !/^(limited|services|group|company|global)$/.test(x)));
+  FIELDS.forEach(([re, words]) => { if (re.test(base)) words.forEach(x => w.add(x)); });
+  return [...w];
+}
+const WEIGHT = { deal: 5, lead: 4, reg: 4, ai: 3, launch: 3, market: 2, other: 0 };
+// How much this story matters to the reader, and in a few words, why.
+export function rate(title, cat, field, own = []) {
+  // The rival's own name doesn't count as a link to the reader's field ("Vimta Labs" is not news about labs).
+  let t = String(title || "").toLowerCase();
+  own.forEach(n => { t = t.split(String(n).toLowerCase()).join(" "); });
+  const hit = field.find(w => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(t));
+  const money = /[$€£₹]\s?[\d.,]+\s?(bn|billion|m|million|cr|crore)?|\b\d+(\.\d+)?\s?(billion|million|crore)\b/i.test(title);
+  const score = (WEIGHT[cat] || 0) + (hit ? 3 : 0) + (money ? 1 : 0);
+  const label = { deal: "Deal", lead: "Leadership", reg: "Regulation", ai: "AI & tech", launch: "Launch", market: "Results", other: "News" }[cat] || "News";
+  return { score, why: hit ? `${label} · ${hit}` : label, field: !!hit };
+}
