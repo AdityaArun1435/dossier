@@ -249,3 +249,33 @@ Verify every figure against its source before using it and flag anything you can
 DATA (from Dossier, ${today(d)}):
 ${text}`;
 }
+
+// Competitor Watch: grouped headlines and share moves for the reader's chosen rivals.
+export function watchBrief(p, groups, moves, days, d) {
+  const lines = groups.filter(g => g.items.length).map(g => `${g.name}:\n${g.items.slice(0, 8).map(i => `- [${i.company}] ${i.title} (${i.source}, ${i.when})`).join("\n")}`).join("\n\n");
+  const mv = moves.length ? `\n\nShare moves over the last ${days} days: ${moves.map(m => `${m.name} ${m.pct >= 0 ? "+" : ""}${m.pct.toFixed(1)}%`).join("; ")}.` : "";
+  return `${header(p, d)}
+
+Task: Write my competitor briefing for the last ${days} days. Cover new products, services and marketing, mergers and acquisitions, technical capabilities, innovation in AI and automation, leadership changes, and share market reaction.
+Open with the 3 moves that matter most to ${p.company} and why. Then one short section per topic. Flag any rival that is now a bigger threat, any opening for us, and 3 things I should do this month. Check each headline against its source before relying on it, and say plainly where a rival had no verified news.
+
+Verified headlines Dossier found:
+${lines || "(none found)"}${mv}`;
+}
+
+export function watchList(p, d) {
+  return `${header(p, d)}
+
+Task: List up to 20 of the most relevant competitors to ${p.company} (${p.industry}), most important first, including the main global players and the strongest ones in ${p.country}.
+Reply with ONE line per company in exactly this format, and nothing else:
+Name | website domain | Yahoo Finance ticker
+Leave the ticker empty for private companies, e.g. "Tentamus | tentamus.com |". Use the name the press uses (e.g. "Charles River Laboratories", not "CRL").`;
+}
+
+export function rivalBrief(p, rival, days, d) {
+  return `${header(p, d)}
+
+Task: What has ${rival} done in the last ${days} days? Search news, their own website and press releases, stock exchange filings and their official LinkedIn page.
+Cover new products, services and marketing, mergers and acquisitions, new technical capabilities, AI and automation, leadership changes, and how their shares reacted if they are listed.
+Then tell me what it means for ${p.company}: threat, opening, or nothing to act on. If you find nothing verified for the period, say so plainly rather than filling the gap.`;
+}

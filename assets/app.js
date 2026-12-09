@@ -1,10 +1,11 @@
 // Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
 import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials, parsePeople } from "./profile.js";
 import { PROVIDERS, target } from "./providers.js";
-import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf } from "./desks.js";
+import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf, guard } from "./desks.js";
 import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
 import * as LAB from "./lab.js";
+import * as W from "./watch.js";
 const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india|the|and)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 // ---------- small helpers ----------
@@ -200,6 +201,14 @@ $("sheetBack").addEventListener("click", closeSheet);
 $("sheet").addEventListener("click", e => {
   const lz = e.target.closest("[data-lens]");
   if (lz) { setProfile({ ...profile, lensRole: lz.dataset.lens }); closeSheet(); go(); toast(`Now ranked for the ${role(lz.dataset.lens).full}.`); return; }
+  const sa = e.target.closest("[data-sact]");
+  if (sa && sa.dataset.sact === "watchsave") {
+    const list = W.parseWatch($("watchText").value);
+    const own = $("ownTicker").value.trim().toUpperCase();
+    if (!list.length && $("watchText").value.trim()) { $("watchErr").textContent = "Couldn't read that. Put one rival per line, like: Eurofins | eurofins.com | ERF.PA"; return; }
+    saveWatch(list, own); closeSheet(); go(); toast(list.length ? `Watching ${list.length} rivals.` : "List cleared."); return;
+  }
+  if (sa && sa.dataset.sact === "watchaifill") { closeSheet(); launch(P.watchList(profile), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list."); return; }
   const b = e.target.closest("[data-prov]");
   if (b && pending) { const p = pending, t = pendingTitle; closeSheet(); pendingTitle = t; sendTo(b.dataset.prov, p); }
 });
@@ -375,6 +384,7 @@ PAGES.desks = () => `
   <ul class="desklist">${TOOLS.map(t => `<li><a href="#${t[0]}"><span class="kicker">${esc(t[1])}</span><b>${esc(t[2])}</b><small>${esc(t[3])}</small><i aria-hidden="true">→</i></a></li>`).join("")}</ul>${foot()}`;
 
 const TOOLS = [
+  ["watch", "Rivals", "Competitor Watch", "Your top 20 rivals: deals, leaders, launches, AI and share moves."],
   ["earnings", "Results", "Company Financials", "Revenue, EBITDA, margins and growth, latest quarter."],
   ["rates", "Central banks", "Rates Board", "Policy rates, last move and next meeting, from the banks themselves."],
   ["world", "Geography", "World Map", "Tap a region for its news, markets and a briefing."],
@@ -905,7 +915,7 @@ function editForm(setupMode) {
   const p = profile || normalise({});
   return `<form id="editForm" novalidate>${FIELDS.map(([k, label, type]) => `
     <label class="f" for="f_${k}">${esc(label)}</label>
-    <input class="in" id="f_${k}" name="${k}" value="${esc(type === "list" ? (p[k] || []).join(", ") : p[k] || "")}" autocomplete="off">
+    ${type === "watch" ? `<textarea class="in" id="f_${k}" name="${k}" style="min-height:140px" autocomplete="off">${esc(W.watchText(p[k]))}</textarea>` : `<input class="in" id="f_${k}" name="${k}" value="${esc(type === "list" ? (p[k] || []).join(", ") : p[k] || "")}" autocomplete="off">`}
     ${type === "list" ? `<div class="hint">Separate with commas.</div>` : ""}`).join("")}
     <div class="err" id="editErr" role="alert"></div>
     <button class="btn block" style="margin-top:16px" type="submit">${setupMode ? "Save and open my Dossier" : "Save changes"}</button></form>`;
@@ -917,8 +927,140 @@ PAGES.manual = () => `
   <p class="lede">Name, role, company, industry and city are needed. The rest makes your brief sharper.</p></div>
   ${editForm(true)}${foot()}`;
 
+
+// ---------- competitor watch ----------
+let watchDays = 30, watchView = "topic", watchData = null, watchMoves = [];
+const WATCH_TTL = 15 * 60 * 1000;
+
+PAGES.watch = () => {
+  const list = profile.watch || [];
+  return `
+  <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
+  <div class="page-head"><div class="kicker">Rivals</div><h2>Competitor Watch</h2>
+  <p class="lede">${list.length ? `${list.length} rivals, searched live from verified sources: deals, leadership, launches, AI and technology, results and share moves.` : "Pick up to 20 rivals and Dossier tracks everything they do."}</p></div>
+  ${list.length ? `
+  <div class="btnrow"><button class="btn" data-act="watchai">Brief me on my rivals</button><button class="btn ghost" data-act="watchedit">Edit list</button></div>
+  <div class="seg" role="group" aria-label="Period" style="margin-top:16px">${[[7, "Last 7 days"], [30, "Last 30 days"]].map(([d, l]) => `<button data-act="watchdays" data-d="${d}" aria-pressed="${watchDays === d}">${l}</button>`).join("")}</div>
+  <div id="watchMoves"></div>
+  <div class="seg" role="group" aria-label="Group by" style="margin-top:22px">${[["topic", "By topic"], ["company", "By company"]].map(([v, l]) => `<button data-act="watchview" data-v="${v}" aria-pressed="${watchView === v}">${l}</button>`).join("")}</div>
+  <div id="watchBox">${skeleton(10)}</div>` : `
+  <div class="btnrow"><button class="btn" data-act="watchaifill">Ask my AI to list my rivals</button><button class="btn ghost" data-act="watchedit">Type them in</button></div>
+  <p class="meta" style="margin-top:12px">Your AI replies with one line per rival. Copy its reply, tap <b>Type them in</b> and paste.</p>`}
+  ${foot()}`;
+};
+
+async function fetchWatch(force) {
+  const list = profile.watch || [];
+  const k = `watch:${watchDays}:${W.watchText(list)}`;
+  const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
+  if (!force && hit && Date.now() - hit.at < WATCH_TTL) return (memo[k] = hit);
+  const g = guard(profile);
+  const own = [...W.ownWords(list), ownWord(profile.company)].filter(Boolean).join(",");
+  const jobs = list.flatMap((c, ci) => W.watchSearches(c, profile).map(q => ({ q, ci })));
+  const batches = [];
+  for (let i = 0; i < jobs.length; i += 8) batches.push(jobs.slice(i, i + 8));
+  const items = [], failed = new Set();
+  await Promise.all(batches.map(async b => {
+    try {
+      const data = await getJSON(`/api/news?${b.map(j => `q=${encodeURIComponent(j.q)}`).join("&")}&days=${watchDays}&n=20&own=${encodeURIComponent(own)}`);
+      b.forEach(j => {
+        const r = (data.results || []).find(x => x.q === j.q.replace(/\s+/g, " ").trim());
+        (r ? r.items : []).forEach(it => { if (W.belongs(it.title, list[j.ci], g)) items.push({ ...it, ci: j.ci }); });
+      });
+    } catch { b.forEach(j => failed.add(j.ci)); }
+  }));
+  const seen = new Set(hiddenSet), out = [];
+  items.sort((a, b) => (b.time || 0) - (a.time || 0)).forEach(it => {
+    const key = it.title.toLowerCase().slice(0, 70);
+    if (seen.has(key)) return; seen.add(key);
+    const c = list[it.ci];
+    out.push({ ...it, company: W.names(c)[0], label: W.names(c)[0], cat: W.classify(it.title) });
+  });
+  const res = { at: Date.now(), items: out, failed: [...failed] };
+  memo[k] = res;
+  try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {}
+  return res;
+}
+
+async function fillWatch(force) {
+  if (!$("watchBox")) return;
+  fillWatchMoves(force);
+  try { watchData = await fetchWatch(force); } catch { watchData = { items: [], failed: [] }; }
+  renderWatch();
+}
+
+function renderWatch() {
+  const box = $("watchBox"); if (!box || !watchData) return;
+  const list = profile.watch || [];
+  const items = watchData.items;
+  const block = (title, its, sub, empty) => `<div class="section-title"><h3>${esc(title)}</h3>${sub ? `<span class="meta">${esc(sub)}</span>` : ""}</div>
+    ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 4)).join("")}</ul>${its.length > 4 ? `<button class="linkbtn" data-act="more">Show ${its.length - 4} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
+  let html;
+  if (watchView === "topic") {
+    const cats = [...W.CATS, W.OTHER];
+    html = cats.map(c => { const its = items.filter(i => i.cat === c.id); return c.id === "other" && !its.length ? "" : block(c.name, its, its.length ? `${its.length} ${its.length === 1 ? "story" : "stories"}` : "", "No verified news on this in the period."); }).join("");
+    const quiet = list.filter((c, ci) => !items.some(i => i.ci === ci)).map(c => W.names(c)[0]);
+    if (quiet.length) html += `<p class="note">No verified news in this period: ${esc(quiet.join(", "))}. Smaller private firms publish rarely; tap a name under <b>By company</b> to ask your AI.</p>`;
+  } else {
+    html = list.map((c, ci) => {
+      const its = items.filter(i => i.ci === ci);
+      return `<div class="section-title"><h3>${esc(W.names(c).join(" / "))}</h3><button data-act="watchone" data-ci="${ci}">What are they up to?</button></div>
+        ${c.site ? `<p class="meta" style="margin:2px 0 0"><a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>${c.ticker ? ` · ${esc(c.ticker)}` : ""}</p>` : ""}
+        ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${watchData.failed.includes(ci) ? "Couldn't reach the news feed for this one." : "No verified news in this period."}</p>`}`;
+    }).join("");
+  }
+  box.innerHTML = html + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button> · <button class="linkbtn" data-act="watchshare">Share this list</button></p>`;
+}
+
+async function fillWatchMoves(force) {
+  const box = $("watchMoves"); if (!box) return;
+  const list = profile.watch || [];
+  const rows = list.filter(c => c.ticker).map(c => ({ name: W.names(c)[0], ticker: c.ticker }));
+  if (profile.company_ticker) rows.push({ name: `${profile.company} (you)`, ticker: profile.company_ticker, own: true });
+  if (!rows.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3><span class="meta">loading…</span></div>`;
+  const syms = [...new Set(rows.map(r => r.ticker))];
+  let qs = [];
+  try { for (let i = 0; i < syms.length; i += 16) qs.push(...await fetchQuotes(syms.slice(i, i + 16), force)); } catch {}
+  watchMoves = rows.map(r => ({ ...r, pct: W.move(qs.find(q => q.symbol === r.ticker), watchDays) })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct);
+  if (!$("watchMoves")) return;
+  if (!watchMoves.length) { box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3></div><p class="empty">Couldn't load share prices right now.</p>`; return; }
+  const span = Math.max(5, ...watchMoves.map(m => Math.abs(m.pct)));
+  box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3><span class="meta">last ${watchDays} days</span></div>
+    <ol class="moves">${watchMoves.map(m => { const w = Math.abs(m.pct) / span * 50; return `<li class="${m.own ? "own" : ""}">
+      <span class="mv-n">${esc(m.name)}</span>
+      <span class="mv-b"><i class="${m.pct >= 0 ? "up" : "down"}" style="${m.pct >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span>
+      <b class="mv-v ${m.pct >= 0 ? "up" : "down"}">${m.pct >= 0 ? "+" : "−"}${fmt(Math.abs(m.pct), 1)}%</b></li>`; }).join("")}</ol>
+    <p class="note">Daily closes from Yahoo Finance; may be delayed. Private rivals have no share price.</p>`;
+}
+
+function watchEditSheet(text) {
+  openSheet(`<h3 id="sheetTitle">Your rivals</h3>
+    <p class="sub">One per line, up to 20: <b>Name | website | ticker</b>. Website and ticker are optional. Paste your AI's list straight in.</p>
+    <textarea class="in" id="watchText" style="min-height:220px;width:100%" placeholder="Eurofins | eurofins.com | ERF.PA&#10;Tentamus | tentamus.com |">${esc(text)}</textarea>
+    <label class="f" for="ownTicker">Your company's ticker (optional, for comparison)</label>
+    <input class="in" id="ownTicker" value="${esc(profile.company_ticker || "")}" placeholder="e.g. ALQ.AX" autocomplete="off">
+    <div class="err" id="watchErr" role="alert"></div>
+    <div class="btnrow" style="margin-top:12px"><button class="btn" data-sact="watchsave">Save list</button><button class="btn ghost" data-sact="watchaifill">Ask my AI for the list</button></div>`);
+}
+
+function saveWatch(list, own) {
+  setProfile({ ...profile, watch: list, company_ticker: own != null ? own : profile.company_ticker });
+}
+
+// A shared link like #watchset=... loads a list onto this phone.
+function applyImport() {
+  const imp = W.readImport(location.hash);
+  if (!imp) return false;
+  if (!profile) { store("dossier.pendingWatch", imp); history.replaceState(null, "", "#setup"); toast("Set up your Dossier first; your rivals list will be added."); return false; }
+  saveWatch(imp.list, imp.own || profile.company_ticker);
+  history.replaceState(null, "", "#watch");
+  toast(`Added ${imp.list.length} rivals to Competitor Watch.`, 4000);
+  return true;
+}
+
 // ---------- router ----------
-const NEEDS_PROFILE = new Set(["front", "desks", "markets", "prep", "ask", "week", "group", "profile"]);
+const NEEDS_PROFILE = new Set(["front", "desks", "markets", "prep", "ask", "week", "group", "profile", "watch", "earnings", "deals", "expansion", "reports", "world", "lab", "costs", "rates"]);
 let route = "";
 
 function go() {
@@ -927,7 +1069,7 @@ function go() {
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
   view.innerHTML = `<div class="page">${html}</div>`;
-  const tab = r.startsWith("desk-") || ["week", "group", "earnings", "rates", "world", "deals", "expansion", "lab", "costs", "reports"].includes(r) ? "desks" : r;
+  const tab = r.startsWith("desk-") || ["watch", "week", "group", "earnings", "rates", "world", "deals", "expansion", "lab", "costs", "reports"].includes(r) ? "desks" : r;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("tabs").hidden = !profile || r === "setup" || r === "manual";
   $("avatar").hidden = !profile;
@@ -944,6 +1086,7 @@ function go() {
   if (r === "earnings") fillEarnings();
   if (r === "rates") fillRates();
   if (r === "world") { drawMap(); fillRegion(); }
+  if (r === "watch") fillWatch();
   if (r === "deals") fillDeals();
   if (r === "expansion") fillExpansion();
   if (r === "lab") fillLab();
@@ -956,6 +1099,8 @@ function go() {
 function nav(h) { if (location.hash === h) go(); else location.hash = h; }
 
 function setProfile(p) {
+  const pend = load("dossier.pendingWatch", null);
+  if (pend && pend.list && !(p.watch || []).length) { p = { ...p, watch: pend.list, company_ticker: p.company_ticker || pend.own || "" }; try { localStorage.removeItem("dossier.pendingWatch"); } catch {} }
   profile = p; store(KEY, p);
   Object.keys(memo).forEach(k => delete memo[k]);
   try { Object.keys(sessionStorage).filter(k => k.startsWith("desk:")).forEach(k => sessionStorage.removeItem(k)); } catch {}
@@ -990,6 +1135,16 @@ view.addEventListener("click", e => {
   else if (a === "region") { region = b.dataset.id; view.querySelectorAll("[data-act=region]").forEach(x => { x.setAttribute("aria-pressed", x.dataset.id === region); x.classList.toggle("on", x.dataset.id === region); }); fillRegion(); }
   else if (a === "regionai") { const r = REGIONS.find(x => x.id === region); launch(P.regionBrief(profile, r.name, forPrompt(deskCache[`region-${region}`] ? deskItems(deskCache[`region-${region}`]) : [])), r.name); }
   else if (a === "ratesai") launch(P.ratesBrief(profile, (ratesData ? ratesData.banks : []).map(b => `${b.bank}: ${b.measure} ${b.rate}, last move ${b.last}, next meeting ${b.next} (${b.source})`)), "Rates, explained for you");
+  else if (a === "watchai") {
+    const groups = [...W.CATS, W.OTHER].map(c => ({ name: c.name, items: forPrompt((watchData ? watchData.items : []).filter(i => i.cat === c.id)) }));
+    launch(P.watchBrief(profile, groups, watchMoves, watchDays), "Your competitor briefing");
+  }
+  else if (a === "watchone") { const c = (profile.watch || [])[+b.dataset.ci]; if (c) launch(P.rivalBrief(profile, `${W.names(c).join(" / ")}${c.site ? ` (${c.site})` : ""}`, watchDays), `What ${W.names(c)[0]} has been up to`); }
+  else if (a === "watchdays") { watchDays = +b.dataset.d; go(); }
+  else if (a === "watchview") { watchView = b.dataset.v; view.querySelectorAll("[data-act=watchview]").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === watchView)); renderWatch(); }
+  else if (a === "watchedit") watchEditSheet(W.watchText(profile.watch));
+  else if (a === "watchaifill") launch(P.watchList(profile), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list.");
+  else if (a === "watchshare") { copyText(W.importLink(location.origin, profile.watch, profile.company_ticker)); toast("Link copied. Anyone who opens it gets this rivals list.", 4200); }
   else if (a === "dealsai") launch(P.dealsBrief(profile, forPrompt(deskCache.deals ? deskItems(deskCache.deals) : [])), "Deals, explained for you");
   else if (a === "expai") launch(P.expansionBrief(profile, forPrompt(deskCache.expansion ? deskItems(deskCache.expansion) : [])), "Where to expand next");
   else if (a === "theme") { prefs.theme = b.dataset.t; savePrefs(); applyTheme(); view.querySelectorAll("[data-act=theme]").forEach(x => x.setAttribute("aria-pressed", x.dataset.t === prefs.theme)); }
@@ -1010,6 +1165,7 @@ view.addEventListener("click", e => {
     else if (route === "world") fillRegion(true);
     else if (route === "reports") { $("reportBox").innerHTML = skeleton(10); Object.keys(memo).forEach(k => delete memo[k]); fillReport(); }
     else if (route === "deals") { $("dealsBox").innerHTML = skeleton(8); fillDeals(true); }
+    else if (route === "watch") { $("watchBox").innerHTML = skeleton(10); fillWatch(true); }
     else if (route === "expansion") { $("expBox").innerHTML = skeleton(8); fillExpansion(true); }
     else if (route === "earnings") { $("finBox").innerHTML = skeleton(6); fillEarnings(true); }
     else if (route === "markets") { fillQuotes($("mBench"), MARKETS, true); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), true, true); }
@@ -1073,7 +1229,7 @@ $("lensBtn").addEventListener("click", () => {
   openSheet(`<h3 id="sheetTitle">Read Dossier as…</h3><p class="sub">Changes what comes first, which desks lead, and how your AI frames advice.</p>
     <div class="lenses">${ROLES.map(r => `<button data-lens="${r.id}" aria-pressed="${profile.lensRole === r.id}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></button>`).join("")}</div>`);
 });
-addEventListener("hashchange", () => { closeSheet(); go(); });
+addEventListener("hashchange", () => { closeSheet(); applyImport(); go(); });
 
 // ---------- install + offline shell ----------
 let deferredInstall = null;
@@ -1083,4 +1239,5 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 $("mastDate").textContent = P.today();
 applyTheme();
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+applyImport();
 go();

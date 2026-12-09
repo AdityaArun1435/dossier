@@ -326,3 +326,15 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 
 .acts{display:flex;align-items:center;gap:14px;margin-left:auto}
 .nr{border:0;background:none;color:var(--mute);font-size:12px;padding:6px 0;min-height:32px;white-space:nowrap}
+
+/* Competitor Watch: share moves as bars either side of zero */
+.moves{list-style:none;margin:10px 0 0;padding:0}
+.moves li{display:grid;grid-template-columns:minmax(0,38%) 1fr 64px;align-items:center;gap:10px;padding:5px 0}
+.mv-n{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
+.moves li.own .mv-n{color:var(--ink);font-weight:600}
+.mv-b{position:relative;height:14px}
+.mv-b::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--rule2)}
+.mv-b i{position:absolute;top:2px;height:10px;border-radius:2px;background:var(--mute);opacity:.55}
+.moves li.own .mv-b i{background:var(--accent);opacity:1}
+.mv-v{font:600 13.5px var(--sans);text-align:right}
+.mv-v.up{color:var(--up)}.mv-v.down{color:var(--down)}

@@ -177,7 +177,9 @@ const EXP = /\b(opens?|opened|launch\w*|inaugurat\w*|sets? up|expands?|expansion
 const TALENT = /\b(lay ?offs?|laid off|job cuts?|cuts? \d[\d,]* jobs|hiring|hires?|recruit\w*|jobs?|visas?|h-1b|perm|green card|salar(y|ies)|pay (hike|rise)s?|increments?|attrition|workforce|headcount|employees|staff|talent|freshers?|restructur\w*|roles)\b/i;
 const NOISE = /\b(talent|customer|user|land|client) acquisition\b|acquisition cost|^list of \d+|stock price|share price|price target|company & people|quote and history|holding history|form 8\.3|share positions|death cross|golden cross|balance sheet|stock forum|stock chart|seasonal returns|options chain|income statement|cash flow statement|historical (data|prices)|key statistics|\(\w{1,8}\.\w{1,3}\) (stock|profile|holders|analysis|financials)|\bis rated (buy|sell|hold)\b/i;
 // Medical stories that collide with company acronyms (ALS the disease, not ALS Limited).
-const MED = /\b(trials?|patients?|disease|therap\w*|symptoms?|diagnos\w*|clinical|fda|mnd|amyotrophic|neuro\w*|cure|caregivers?|ice bucket|gehrig|symposium)\b/i;
+// Disease and patient-care words: a sign the story is about an illness, not a company.
+// Pharma business words (clinical trial, FDA, therapeutics) are left out on purpose: they are real news for labs and CROs.
+const MED = /\b(disease|patients?|symptoms?|cure|caregivers?|ice bucket|gehrig|mnd|amyotrophic|sclerosis|neurone|brain|sufferers?)\b/i;
 const SPORT = /\b(cricket|ipl|t20|odi|test match|wickets?|innings|football|soccer|fifa|premier league|la liga|nba|nfl|olympic\w*|tennis|grand prix|formula 1|f1|kabaddi|hockey|batsman|bowler|striker|goalkeeper|century|hat-?trick|cricketer|squad|world cup|test series|semi-?finals?|ranji)\b/i;
 const ENT = /\b(movie|film|actor|actress|bollywood|kollywood|tollywood|hollywood|box office|trailer|album|singer|celebrity|web series|ott release|reality show|bigg boss)\b/i;
 export function offTopic(t, allow = {}) {
@@ -188,11 +190,14 @@ const esc = w => w.replace(/[.&*+?^${}()|[\]\\]/g, "\\$&");
 // Is this headline about this company?
 export function nameIn(title, name, ctx = []) {
   const t = String(title || ""), lt = t.toLowerCase();
-  const words = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and)\b\.?/gi, "").trim().split(/\s+/).filter(Boolean);
+  let words = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|india|corp|corporation|the|and)\b\.?/gi, "").trim().split(/\s+/).filter(Boolean);
+  // Generic corporate words don't identify anyone: "Eurofins Scientific" is "Eurofins".
+  const core = words.filter(w => !/^(scientific|group|global|holdings|international|laboratories|plc|sa|ag|se|nv|company|co\.?)$/i.test(w));
+  if (core.length) words = core;
   const word = words[0] || "";
   if (!word) return true;
-  // A short first word ("SGS Pharma") must appear as the full name, so "Syrma SGS" does not count.
-  if (words.length > 1 && ambiguous(word)) {
+  // Two-word names must appear in full: "Charles River" is not "King Charles", "SGS Pharma" is not "Syrma SGS".
+  if (words.length > 1) {
     const phrase = words.slice(0, 2).join(" ").toLowerCase(), at = lt.indexOf(phrase);
     return at >= 0 && (at === 0 || !/[a-z]/.test(lt[at - 1]));
   }

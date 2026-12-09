@@ -247,3 +247,32 @@ test("relevance guard works for any company, rival and person", () => {
   assert.ok(!keep("topic", "Lab testing drama film tops box office", "", [], lab));
   assert.ok(offTopic("IPL auction: teams spend big", {}));
 });
+
+import * as WT from "../assets/watch.js";
+import { guard as G2, nameIn as NI } from "../assets/desks.js";
+test("competitor watch: list parsing, categories, matching, import link", () => {
+  const ai = `Here are your rivals:\n1. Eurofins | www.eurofins.com | ERF.PA\n2. Tentamus | https://tentamus.com/ |\n3. Thermo Fisher Scientific / PPD | thermofisher.com | TMO\nSources: example.com`;
+  const l = WT.parseWatch(ai);
+  assert.equal(l.length, 3);
+  assert.deepEqual(l[0], { name: "Eurofins", site: "eurofins.com", ticker: "ERF.PA" });
+  assert.equal(l[1].ticker, "");
+  assert.deepEqual(WT.names(l[2]), ["Thermo Fisher Scientific", "PPD"]);
+  assert.equal(WT.parseWatch(Array.from({ length: 25 }, (_, i) => `Co${i} | co${i}.com |`).join("\n")).length, 20);
+  assert.equal(WT.classify("Charles River to acquire Frontage bioanalysis unit for $470 million"), "deal");
+  assert.equal(WT.classify("Catalent names Wetteny Joseph Group President"), "lead");
+  assert.equal(WT.classify("TÜV SÜD certifies first physical AI tractor"), "ai");
+  assert.equal(WT.classify("Curia expands fermentation capacity in León"), "launch");
+  assert.equal(WT.classify("Eurofins shares hit a new record"), "market");
+  // Two-word names need the full phrase
+  assert.ok(!NI("King Charles opens new hospital wing", "Charles River Laboratories"));
+  assert.ok(NI("Charles River prices $1B convertible notes", "Charles River Laboratories"));
+  assert.ok(NI("Eurofins appoints new MD for Edinburgh lab", "Eurofins Scientific"));
+  const g = G2({ industry: "Testing, inspection and certification", sector_keywords: ["laboratory testing"] });
+  assert.ok(WT.belongs("PPD wins large clinical trial contract", l[2], g));
+  assert.ok(!WT.belongs("Vatican Curia reform announced", { name: "Curia Global" }, g));
+  const link = WT.importLink("https://x.app", l, "ALQ.AX");
+  const back = WT.readImport(new URL(link).hash);
+  assert.equal(back.list.length, 3); assert.equal(back.own, "ALQ.AX");
+  assert.equal(WT.readImport("#front"), null);
+  assert.ok(Math.abs(WT.move({ price: 110, spark: [100, 105, 110] }, 30) - 10) < 1e-9);
+});

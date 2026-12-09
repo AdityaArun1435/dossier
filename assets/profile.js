@@ -1,5 +1,6 @@
 // Profile: what Dossier knows about the reader. Stored only on their device.
 import { ROLES, guessRole } from "./roles.js";
+import { parseWatch, watchText } from "./watch.js";
 
 export const KEY = "dossier.profile.v1";
 export const PREFS = "dossier.prefs.v1";
@@ -18,6 +19,8 @@ export const FIELDS = [
   ["country", "Country", "text"],
   ["regions", "Markets / regions you operate in", "list"],
   ["name_clashes", "Other things these company names mean, to keep out of your news (e.g. ALS: motor neurone disease)", "list"],
+  ["company_ticker", "Your company's stock ticker (Yahoo format, e.g. ALQ.AX)", "text"],
+  ["watch", "Competitor Watch: up to 20 rivals, one per line as Name | website | ticker", "watch"],
   ["stock_tickers", "Stock tickers (Yahoo format, e.g. TCS.NS)", "list"],
   ["focus", "Topics you care about", "list"],
   ["lens", "How you think about the business (one line)", "text"]
@@ -48,9 +51,10 @@ export function normalise(raw) {
   const p = {};
   for (const [k, , type] of FIELDS) {
     const v = raw ? raw[k] : undefined;
-    p[k] = type === "list" ? list(v) : String(v ?? "").trim().slice(0, 160);
+    p[k] = type === "list" ? list(v) : type === "watch" ? parseWatch(Array.isArray(v) ? v.map(x => typeof x === "string" ? x : watchText([x])).join("\n") : v) : String(v ?? "").trim().slice(0, 160);
   }
   p.people = p.people.slice(0, 10);
+  p.company_ticker = /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(p.company_ticker) ? p.company_ticker.toUpperCase() : "";
   p.stock_tickers = p.stock_tickers.filter(t => /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(t)).slice(0, 8);
   if (!p.country) p.country = "India";
   p.lensRole = raw && ROLES.some(r => r.id === raw.lensRole) ? raw.lensRole : guessRole(p.role);
@@ -93,6 +97,8 @@ Read it and reply with ONLY this JSON card, filled in. No other text.
   "country": "country",
   "regions": ["markets my company operates in"],
   "name_clashes": ["for my company, its competitors and clients: other common meanings of their names that could appear in the news and be confused with them. Give words that signal the wrong meaning, e.g. for ALS: amyotrophic lateral sclerosis, motor neurone disease, ALS patients; for Shell: seashell; for Apollo: NASA mission. Empty if there is no clash"],
+  "company_ticker": "Yahoo Finance ticker for my company if it is listed, e.g. ALQ.AX, else empty",
+  "watch": ["up to 20 of my company's most relevant competitors worldwide, most important first, each written as 'Name | website domain | Yahoo ticker'. Leave the ticker out if the company is private, e.g. 'Eurofins | eurofins.com | ERF.PA' or 'Tentamus | tentamus.com |'"],
   "stock_tickers": ["Yahoo Finance tickers for my company and listed competitors, e.g. TCS.NS, INFY.NS. Only real listed companies"],
   "focus": ["4 to 6 topics a person in my role should track"],
   "lens": "one line on what matters most to me in my role"
