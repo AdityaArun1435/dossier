@@ -34,7 +34,7 @@ export function parseWatch(text) {
   // When the list uses the "Name | site | ticker" format, ignore any other lines (an AI's intro or sources).
   const piped = lines.some(l => l.includes("|"));
   lines.forEach(line => {
-    if (piped && !line.includes("|")) return;
+    if (piped && !line.includes("|") && (/[:?!]|https?:|^\s*(here|sources?|note)\b/i.test(line) || line.trim().split(/\s+/).length > 5)) return;
     const raw = line.replace(/^[\s\-*•\d.)]+/, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
     if (!raw) return;
     const parts = raw.split("|").map(s => s.trim());
