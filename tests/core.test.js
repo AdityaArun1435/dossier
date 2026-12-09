@@ -295,3 +295,12 @@ test("watch: junk dropped, relevance tied to the reader's field, clean titles", 
   assert.equal(WT.classify("Thermo Fisher CEO says tariffs bite"), "other");
   assert.equal(WT.cleanTitle("Intertek (LSE:ITRK) Trades Near EQT Offer - Simply Wall St"), "Intertek Trades Near EQT Offer");
 });
+import { shapeHistory } from "../api/quotes.js";
+test("stock detail: period high and low with dates, change over the range", () => {
+  const j = { chart: { result: [{ meta: { regularMarketPrice: 110, currency: "EUR", longName: "Eurofins", fiftyTwoWeekHigh: 120, fiftyTwoWeekLow: 80 },
+    timestamp: [1, 2, 3], indicators: { quote: [{ close: [100, 90, 110], high: [101, 95, 112], low: [99, 85, 108] }] } }] } };
+  const d = shapeHistory("ERF.PA", "1y", j);
+  assert.equal(d.high.v, 112); assert.equal(d.high.t, 3000);
+  assert.equal(d.low.v, 85); assert.equal(d.low.t, 2000);
+  assert.ok(Math.abs(d.change - 10) < 1e-9); assert.equal(d.yearHigh, 120); assert.equal(d.points.length, 3);
+});

@@ -202,6 +202,7 @@ $("sheet").addEventListener("click", e => {
   const lz = e.target.closest("[data-lens]");
   if (lz) { setProfile({ ...profile, lensRole: lz.dataset.lens }); closeSheet(); go(); toast(`Now ranked for the ${role(lz.dataset.lens).full}.`); return; }
   const sa = e.target.closest("[data-sact]");
+  if (sa && sa.dataset.sact === "stockrange") { stockRange = sa.dataset.r; document.querySelectorAll("#stkSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.r === stockRange)); $("stkBody").innerHTML = skeleton(4); loadStock(); return; }
   if (sa && sa.dataset.sact === "watchsave") {
     const list = W.parseWatch($("watchText").value);
     const own = $("ownTicker").value.trim().toUpperCase();
@@ -213,6 +214,7 @@ $("sheet").addEventListener("click", e => {
   if (b && pending) { const p = pending, t = pendingTitle; closeSheet(); pendingTitle = t; sendTo(b.dataset.prov, p); }
 });
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
+view.addEventListener("keydown", e => { const t = e.target.closest && e.target.closest(".mkt.tap"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openStock(t.dataset.s, t.dataset.n); } });
 
 // ---------- rendering pieces ----------
 let REG = []; // stories on screen, so buttons can refer to them by index
@@ -479,6 +481,50 @@ PAGES.markets = () => `
   <p class="note">Prices from Yahoo Finance and may be delayed by 15 minutes or more. One-month trend shown. Not investment advice.</p>${foot()}`;
 
 let lastQuotes = [];
+// ---------- stock detail sheet ----------
+const RANGE_LABELS = [["1mo", "1M"], ["6mo", "6M"], ["1y", "1Y"], ["5y", "5Y"]];
+let stockSym = "", stockName = "", stockRange = "1y";
+const dstr = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+function openStock(sym, name) {
+  stockSym = sym; stockName = name || sym;
+  openSheet(`<h3 id="sheetTitle">${esc(stockName)}</h3>
+    <p class="sub" id="stkSub">${esc(sym)}</p>
+    <div class="seg" role="group" aria-label="Period" id="stkSeg">${RANGE_LABELS.map(([r, l]) => `<button data-sact="stockrange" data-r="${r}" aria-pressed="${stockRange === r}">${l}</button>`).join("")}</div>
+    <div id="stkBody" style="margin-top:14px">${skeleton(4)}</div>
+    <a class="btn ghost block" style="margin-top:14px" href="https://finance.yahoo.com/quote/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Open in Yahoo Finance →</a>`);
+  loadStock();
+}
+async function loadStock() {
+  const box = $("stkBody"); if (!box) return;
+  const sym = stockSym, range = stockRange;
+  let d;
+  try { d = await getJSON(`/api/quotes?s=${encodeURIComponent(sym)}&range=${range}`); } catch { d = { error: "offline" }; }
+  if (!$("stkBody") || sym !== stockSym || range !== stockRange) return;
+  if (d.error) { box.innerHTML = `<p class="empty">Couldn't load the history right now. Use Yahoo Finance below.</p>`; return; }
+  $("stkSub").textContent = [d.symbol, d.exchange, d.currency].filter(Boolean).join(" · ");
+  const pts = d.points, W_ = 640, H = 200, pad = 6;
+  const vs = pts.map(p => p[1]), mn = Math.min(...vs), mx = Math.max(...vs), t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  const x = t => pad + (t - t0) / ((t1 - t0) || 1) * (W_ - pad * 2), y = v => pad + (mx - v) / ((mx - mn) || 1) * (H - pad * 2);
+  const up = (d.change || 0) >= 0;
+  const line = pts.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+  const hiPt = pts.reduce((a, b) => (b[1] > a[1] ? b : a)), loPt = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
+  const rangeName = { "1mo": "1 month", "6mo": "6 months", "1y": "1 year", "5y": "5 years" }[range];
+  box.innerHTML = `
+    <div class="stk-top"><span class="px">${fmt(d.price)}</span> <span class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(d.change || 0))}%</span> <span class="meta">over ${rangeName}</span></div>
+    <svg class="stk-chart" viewBox="0 0 ${W_} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(stockName)} price over ${rangeName}">
+      <polyline points="${line}" fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <circle cx="${x(hiPt[0])}" cy="${y(hiPt[1])}" r="3" fill="var(--ink)"/><circle cx="${x(loPt[0])}" cy="${y(loPt[1])}" r="3" fill="var(--ink)"/>
+    </svg>
+    <div class="stk-axis meta"><span>${esc(dstr(t0))}</span><span>${esc(dstr(t1))}</span></div>
+    <dl class="kv stk-kv">
+      <dt>${{ "1mo": "1-month", "6mo": "6-month", "1y": "1-year", "5y": "5-year" }[range]} high</dt><dd>${fmt(d.high && d.high.v)} <span class="meta">${esc(dstr(d.high && d.high.t))}</span></dd>
+      <dt>${{ "1mo": "1-month", "6mo": "6-month", "1y": "1-year", "5y": "5-year" }[range]} low</dt><dd>${fmt(d.low && d.low.v)} <span class="meta">${esc(dstr(d.low && d.low.t))}</span></dd>
+      ${d.dayHigh != null ? `<dt>Today's range</dt><dd>${fmt(d.dayLow)} – ${fmt(d.dayHigh)}</dd>` : ""}
+      ${d.yearHigh != null ? `<dt>52-week range</dt><dd>${fmt(d.yearLow)} – ${fmt(d.yearHigh)}</dd>` : ""}
+      ${d.price && d.yearHigh ? `<dt>From 52-week high</dt><dd>${fmt((d.price / d.yearHigh - 1) * 100, 1)}%</dd>` : ""}
+    </dl>
+    <p class="meta">Prices in ${esc(d.currency)} from Yahoo Finance; may be delayed. ${d.time ? `Last price ${esc(timeAgo(d.time))}.` : ""}</p>`;
+}
 // Listed rivals from Competitor Watch, the reader's own company first.
 function rivalTickerList() {
   const l = (profile.watch || []).filter(c => c.ticker).map(c => [c.ticker, W.names(c)[0]]);
@@ -501,7 +547,7 @@ async function fillQuotes(box, list, force, compact) {
     box.innerHTML = list.map(([s, n]) => {
       const q = qs.find(x => x.symbol === s) || { error: "no data" };
       if (q.error || q.price == null) return `<div class="mkt"><div><b>${esc(n)}</b><div class="meta">${esc(s)}</div></div><div class="meta">unavailable</div></div>`;
-      return `<div class="mkt hasspark"><div><b>${esc(compact ? (q.name || n) : n)}</b><div class="meta">${esc(q.currency)} · ${esc(s)}</div></div>
+      return `<div class="mkt hasspark tap" role="button" tabindex="0" data-act="stock" data-s="${esc(s)}" data-n="${esc(compact ? (q.name || n) : n)}" aria-label="Details for ${esc(compact ? (q.name || n) : n)}"><div><b>${esc(compact ? (q.name || n) : n)}</b><div class="meta">${esc(q.currency)} · ${esc(s)}</div></div>
         <div><div class="px">${fmt(q.price)}</div><div class="ch">${chg(q)}</div></div>${spark(q.spark, (q.pct || 0) >= 0)}</div>`;
     }).join("");
   } catch { if (box.isConnected) box.innerHTML = `<p class="empty">Market data is unavailable right now.</p>`; }
@@ -1169,6 +1215,7 @@ view.addEventListener("click", e => {
   if (tp && !e.target.closest("a")) { tp.classList.toggle("paused"); return; }
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
+  if (a === "stock") { openStock(b.dataset.s, b.dataset.n); return; }
   if (a === "story") { const it = REG[+b.dataset.i]; if (it) launch(P.story(profile, it), "What it means for you", it.title); }
   else if (a === "len") { prefs.len = b.dataset.len; savePrefs(); view.querySelectorAll("[data-act=len]").forEach(x => x.setAttribute("aria-pressed", x.dataset.len === prefs.len));
     const btn = view.querySelector("[data-act=brief]"); if (btn) { const L = P.LENGTHS[prefs.len]; btn.textContent = `Brief me in ${L.label === "Deep dive" ? "depth" : L.label}`; } }

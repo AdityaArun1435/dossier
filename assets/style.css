@@ -344,3 +344,15 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .story h4,.story .kicker{padding-right:28px}
 .chip{display:inline-block;margin-left:10px;padding:1px 7px;border:1px solid var(--rule2);border-radius:999px;font:600 10.5px/1.6 var(--sans);letter-spacing:.04em;text-transform:none;color:var(--ink2);vertical-align:1px}
 .story .kicker .chip:first-child{margin-left:0}
+
+/* Stock detail */
+.mkt.tap{cursor:pointer}
+.mkt.tap:hover b{text-decoration:underline;text-underline-offset:3px}
+.stk-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.stk-top .px{font:600 26px var(--sans)}
+.stk-chart{display:block;width:100%;height:180px;margin-top:10px;border-bottom:1px solid var(--rule)}
+.stk-axis{display:flex;justify-content:space-between;margin-top:4px}
+.stk-kv{margin-top:12px}
+.stk-kv{grid-template-columns:auto 1fr;gap:10px 16px;align-items:baseline}
+.stk-kv dd{font:600 15px var(--sans)}
+.stk-kv dd .meta{font-weight:400}

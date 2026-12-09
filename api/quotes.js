@@ -38,8 +38,50 @@ async function one(sym) {
   }
 }
 
+// Detail view for one symbol: closes over a range, with the period's high and low and when they happened.
+const RANGES = { "1mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk" };
+export function shapeHistory(sym, range, json) {
+  const r = json && json.chart && json.chart.result && json.chart.result[0];
+  if (!r || !r.meta) return { symbol: sym, error: "no data" };
+  const m = r.meta, ts = r.timestamp || [];
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const pts = ts.map((t, i) => [t * 1000, q.close ? q.close[i] : null, q.high ? q.high[i] : null, q.low ? q.low[i] : null]).filter(p => p[1] != null);
+  if (!pts.length) return { symbol: sym, error: "no data" };
+  let hi = null, lo = null;
+  pts.forEach(([t, c, h, l]) => {
+    const H = h ?? c, L = l ?? c;
+    if (!hi || H > hi.v) hi = { v: H, t };
+    if (!lo || L < lo.v) lo = { v: L, t };
+  });
+  const first = pts[0][1], price = m.regularMarketPrice ?? pts[pts.length - 1][1];
+  return {
+    symbol: sym, range, name: m.longName || m.shortName || sym, currency: m.currency || "", exchange: m.fullExchangeName || m.exchangeName || "",
+    price, time: m.regularMarketTime ? m.regularMarketTime * 1000 : null,
+    dayHigh: m.regularMarketDayHigh ?? null, dayLow: m.regularMarketDayLow ?? null,
+    yearHigh: m.fiftyTwoWeekHigh ?? null, yearLow: m.fiftyTwoWeekLow ?? null,
+    high: hi, low: lo, change: first ? (price / first - 1) * 100 : null,
+    points: pts.map(p => [p[0], p[1]])
+  };
+}
+async function history(sym, range) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${range}&interval=${RANGES[range]}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: ctrl.signal });
+    if (!r.ok) return { symbol: sym, error: `upstream ${r.status}` };
+    return shapeHistory(sym, range, await r.json());
+  } catch { return { symbol: sym, error: "fetch failed" }; } finally { clearTimeout(timer); }
+}
+
 export default async function handler(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "GET only" }); }
+  if (req.query.range) {
+    const sym = String(req.query.s || "").trim(), range = String(req.query.range);
+    if (!OK.test(sym) || !RANGES[range]) return res.status(400).json({ error: "Use s=SYMBOL&range=1mo|6mo|1y|5y" });
+    res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=1800");
+    return res.status(200).json(await history(sym, range));
+  }
   const syms = [...new Set(String(req.query.s || "").split(",").map(s => s.trim()).filter(s => OK.test(s)))].slice(0, 16);
   if (!syms.length) return res.status(400).json({ error: "Add symbols as s=A,B" });
   const quotes = await Promise.all(syms.map(one));
