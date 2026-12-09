@@ -276,3 +276,8 @@ test("competitor watch: list parsing, categories, matching, import link", () => 
   assert.equal(WT.readImport("#front"), null);
   assert.ok(Math.abs(WT.move({ price: 110, spark: [100, 105, 110] }, 30) - 10) < 1e-9);
 });
+test("watch: a name-only rival survives a save and a shared link", () => {
+  const l = WT.parseWatch("CEBIPHAR\nEurofins | eurofins.com | ERF.PA");
+  assert.equal(WT.parseWatch(WT.watchText(l)).length, 2);
+  assert.equal(WT.readImport(new URL(WT.importLink("https://x.app", l, "")).hash).list.length, 2);
+});

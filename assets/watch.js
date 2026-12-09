@@ -50,7 +50,10 @@ export function parseWatch(text) {
   return out.slice(0, WATCH_MAX);
 }
 
-export const watchText = list => (list || []).map(w => [w.name, w.site || "", w.ticker || ""].join(" | ").replace(/( \| )+$/, "")).join("\n");
+export const watchText = list => (list || []).map(w => {
+  const line = [w.name, w.site || "", w.ticker || ""].join(" | ").replace(/( \| )+$/, "");
+  return line.includes("|") ? line : `${line} |`;
+}).join("\n");
 
 // Words that make a rival's own site count as an official source: "criver" from criver.com.
 export function ownWords(list) {
