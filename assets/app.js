@@ -295,10 +295,9 @@ PAGES.front = () => {
   return `
   ${profile.sample ? `<p class="meta">You're viewing a sample profile<span class="sample-flag">Sample</span> <a href="#setup" class="linkbtn">Set up yours</a></p>` : ""}
   <div class="briefbar">
-    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving around ${esc(profile.company)} today, ranked for you as ${esc(role(profile.lensRole).name)}.</p>
+    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving in ${esc(profile.industry)} today, ranked for you as ${esc(role(profile.lensRole).name)}.</p>
     ${lenSeg()}
     <button class="btn block" data-act="brief">Brief me in ${esc(L.label.toLowerCase() === "deep dive" ? "depth" : L.label)}</button>
-    <button class="btn ghost block" style="margin-top:8px" data-act="nextmoves">My next moves as ${esc(role(profile.lensRole).name)}</button>
   </div>
   <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack">${tapeList().map(([, n]) => `<div class="tq"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("").repeat(2)}</div></div>
   <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap the tape to pause.</p>
@@ -337,6 +336,20 @@ async function fillFront(force) {
     <p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} Ranked for the ${esc(role(profile.lensRole).full)} of ${esc(profile.company)}.</p>`;
 }
 let frontCache = [];
+// The industry brief: rivals' most relevant stories, the industry desk, and rival share moves.
+async function briefNow(btn) {
+  const was = btn.textContent; btn.disabled = true; btn.textContent = "Gathering the latest…";
+  const hasWatch = (profile.watch || []).length;
+  const [w, ind, moves] = await Promise.all([
+    hasWatch ? fetchWatch().catch(() => null) : null,
+    fetchDesk("industry").catch(() => null),
+    hasWatch ? rivalMoves(30).catch(() => []) : []
+  ]);
+  btn.disabled = false; btn.textContent = was;
+  const rivalItems = w ? [...w.items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0)).slice(0, 12) : frontCache.filter(i => i.desk === "company" || i.desk === "moves");
+  const items = [...rivalItems, ...(ind ? deskItems(ind).slice(0, 6) : [])];
+  launch(P.brief(profile, forPrompt(items), prefs.len, moves.filter(m => !m.own)), `Your ${P.LENGTHS[prefs.len].label.toLowerCase()} industry brief`);
+}
 // The three rival stories that matter most, so they're on the front page without a click.
 async function fillFrontRivals(force) {
   const box = $("frontRivals"); if (!box) return;
@@ -455,15 +468,31 @@ const deskCache = {};
 
 PAGES.markets = () => `
   <div class="page-head"><div class="kicker">Markets</div><h2>The numbers that matter</h2>
-  <p class="lede">Indices, the rupee, oil and gold${profile.stock_tickers.length ? ", plus your watchlist" : ""}.</p></div>
+  <p class="lede">Indices, the rupee, oil and gold${rivalTickerList().length ? ", plus every listed rival" : ""}${profile.stock_tickers.length ? " and your watchlist" : ""}.</p></div>
   <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack"></div></div>
   <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute.</p>
   <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="marketsai">Explain today's markets for me</button><button class="btn ghost small" data-act="refresh">Refresh</button></div>
   <div class="section-title"><h3>Benchmarks</h3></div><div id="mBench">${skeleton(5)}</div>
+  ${rivalTickerList().length ? `<div class="section-title"><h3>Your rivals</h3><a href="#watch">Competitor Watch →</a></div><div id="mRivals">${skeleton(5)}</div>
+  ${privateRivals().length ? `<p class="note">Private, no share price: ${esc(privateRivals().join(", "))}.</p>` : ""}` : ""}
   ${profile.stock_tickers.length ? `<div class="section-title"><h3>Your watchlist</h3><a href="#profile">Edit</a></div><div id="mWatch">${skeleton(3)}</div>` : ""}
   <p class="note">Prices from Yahoo Finance and may be delayed by 15 minutes or more. One-month trend shown. Not investment advice.</p>${foot()}`;
 
 let lastQuotes = [];
+// Listed rivals from Competitor Watch, the reader's own company first.
+function rivalTickerList() {
+  const l = (profile.watch || []).filter(c => c.ticker).map(c => [c.ticker, W.names(c)[0]]);
+  if (l.length && profile.company_ticker && !profile.sample) l.unshift([profile.company_ticker, `${profile.company} (you)`]);
+  return l;
+}
+const privateRivals = () => (profile.watch || []).filter(c => !c.ticker).map(c => W.names(c)[0]);
+async function fillRivalQuotes(force) {
+  const box = $("mRivals"), list = rivalTickerList(); if (!box) return;
+  const parts = [];
+  for (let i = 0; i < list.length; i += 16) { const d = document.createElement("div"); box.appendChild(d); parts.push([d, list.slice(i, i + 16)]); }
+  box.innerHTML = ""; parts.forEach(([d]) => box.appendChild(d));
+  await Promise.all(parts.map(([d, l]) => fillQuotes(d, l, force)));
+}
 async function fillQuotes(box, list, force, compact) {
   try {
     const qs = await fetchQuotes(list.map(x => x[0]), force);
@@ -1031,6 +1060,18 @@ function renderWatch() {
   box.innerHTML = html + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button> · <button class="linkbtn" data-act="watchshare">Share this list</button></p>`;
 }
 
+// Quotes for every listed rival (and the reader's own company), in batches of 16.
+async function rivalQuotes(force) {
+  const rows = (profile.watch || []).filter(c => c.ticker).map(c => ({ name: W.names(c)[0], ticker: c.ticker }));
+  if (profile.company_ticker && !profile.sample) rows.push({ name: `${profile.company} (you)`, ticker: profile.company_ticker, own: true });
+  const syms = [...new Set(rows.map(r => r.ticker))];
+  const qs = [];
+  for (let i = 0; i < syms.length; i += 16) qs.push(...await fetchQuotes(syms.slice(i, i + 16), force).catch(() => []));
+  return rows.map(r => ({ ...r, q: qs.find(q => q.symbol === r.ticker) }));
+}
+async function rivalMoves(days, force) {
+  return (await rivalQuotes(force)).map(r => ({ ...r, pct: W.move(r.q, days) })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct);
+}
 async function fillWatchMoves(force) {
   const box = $("watchMoves"); if (!box) return;
   const list = profile.watch || [];
@@ -1038,10 +1079,7 @@ async function fillWatchMoves(force) {
   if (profile.company_ticker && !profile.sample) rows.push({ name: `${profile.company} (you)`, ticker: profile.company_ticker, own: true });
   if (!rows.length) { box.innerHTML = ""; return; }
   box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3><span class="meta">loading…</span></div>`;
-  const syms = [...new Set(rows.map(r => r.ticker))];
-  let qs = [];
-  try { for (let i = 0; i < syms.length; i += 16) qs.push(...await fetchQuotes(syms.slice(i, i + 16), force)); } catch {}
-  watchMoves = rows.map(r => ({ ...r, pct: W.move(qs.find(q => q.symbol === r.ticker), watchDays) })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct);
+  watchMoves = await rivalMoves(watchDays, force);
   if (!$("watchMoves")) return;
   if (!watchMoves.length) { box.innerHTML = `<div class="section-title"><h3>Share market reaction</h3></div><p class="empty">Couldn't load share prices right now.</p>`; return; }
   const span = Math.max(5, ...watchMoves.map(m => Math.abs(m.pct)));
@@ -1112,7 +1150,7 @@ function go() {
   if (r === "costs") fillCosts();
   if (r === "reports") fillReport();
   if (r === "markets") fillTape();
-  if (r === "markets") { fillQuotes($("mBench"), MARKETS); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
+  if (r === "markets") { fillQuotes($("mBench"), MARKETS); fillRivalQuotes(); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
 }
 
 function nav(h) { if (location.hash === h) go(); else location.hash = h; }
@@ -1134,7 +1172,7 @@ view.addEventListener("click", e => {
   if (a === "story") { const it = REG[+b.dataset.i]; if (it) launch(P.story(profile, it), "What it means for you", it.title); }
   else if (a === "len") { prefs.len = b.dataset.len; savePrefs(); view.querySelectorAll("[data-act=len]").forEach(x => x.setAttribute("aria-pressed", x.dataset.len === prefs.len));
     const btn = view.querySelector("[data-act=brief]"); if (btn) { const L = P.LENGTHS[prefs.len]; btn.textContent = `Brief me in ${L.label === "Deep dive" ? "depth" : L.label}`; } }
-  else if (a === "brief") launch(P.brief(profile, forPrompt(frontCache), prefs.len), `Your ${P.LENGTHS[prefs.len].label.toLowerCase()} brief`);
+  else if (a === "brief") briefNow(b);
   else if (a === "desk") { const d = DESKS.find(x => x.id === b.dataset.id); launch(P.deskBrief(profile, d, forPrompt(deskCache[d.id] ? deskItems(deskCache[d.id]) : [])), d.name); }
   else if (a === "compare") launch(P.compare(profile), `${profile.company} vs rivals`);
   else if (a === "week") launch(P.week(profile), "Your week ahead");
@@ -1147,7 +1185,6 @@ view.addEventListener("click", e => {
   else if (a === "keypeople") launch(P.keyPeople(profile), "Who to follow in your field", "Your AI lists the people who matter to you. Copy its PEOPLE line back here.");
   else if (a === "rmperson") { const ppl = [...(profile.people || [])]; ppl.splice(+b.dataset.i, 1); setProfile({ ...profile, people: ppl }); go(); toast("Removed."); }
   else if (a === "picklens") { setProfile({ ...profile, lensRole: b.dataset.id }); go(); toast(`Lens set to ${role(b.dataset.id).full}.`); }
-  else if (a === "nextmoves") launch(P.nextMoves(profile, forPrompt(frontCache)), `Your next moves as ${role(profile.lensRole).name}`);
   else if (a === "finset") { finSet = b.dataset.set; go(); }
   else if (a === "finsort") { finSort = b.dataset.sort; renderFin(); }
   else if (a === "finai") launch(P.earnings(profile, finRows.filter(r => r.ok).map(r => ({ name: r.name, text: r.text }))), "Results, explained");
@@ -1187,7 +1224,7 @@ view.addEventListener("click", e => {
     else if (route === "watch") { $("watchBox").innerHTML = skeleton(10); fillWatch(true); }
     else if (route === "expansion") { $("expBox").innerHTML = skeleton(8); fillExpansion(true); }
     else if (route === "earnings") { $("finBox").innerHTML = skeleton(6); fillEarnings(true); }
-    else if (route === "markets") { fillQuotes($("mBench"), MARKETS, true); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), true, true); }
+    else if (route === "markets") { fillQuotes($("mBench"), MARKETS, true); fillRivalQuotes(true); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), true, true); }
     toast("Refreshing…", 1500);
   }
   else if (a === "pickprov") { prefs.provider = b.dataset.id; savePrefs(); view.querySelectorAll("[data-act=pickprov]").forEach(x => x.setAttribute("aria-pressed", x.dataset.id === prefs.provider));

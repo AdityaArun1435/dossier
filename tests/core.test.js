@@ -65,10 +65,11 @@ test("desks: every desk produces searches from a profile", () => {
 test("prompts: personalised, sourced, sized under URL limit for quick brief", () => {
   const p = normalise(SAMPLE);
   const items = Array.from({ length: 12 }, (_, i) => ({ title: `Headline number ${i} about something important`, source: "Mint", when: "2 hr ago" }));
-  const b = P.brief(p, items, "quick", new Date("2026-12-08"));
+  const b = P.brief(p, items, "quick", [], new Date("2026-12-08"));
   assert.ok(b.includes(p.company) && b.includes("Sources") && b.includes("8 December 2026"));
   assert.ok(target("chatgpt", b).prefilled, `brief url length ${target("chatgpt", b).href.length}`);
-  assert.ok(P.brief(p, items, "deep").includes("Risks I should watch"));
+  assert.ok(P.brief(p, items, "deep").includes("Rival scorecard"));
+  assert.ok(b.includes("do not brief me on my own company") && !b.includes("For you:"));
   assert.ok(P.prep(p, "Ashok Leyland", "Partnership", "").includes("Five sharp questions"));
   assert.ok(P.group(items).includes("1,300 characters"));
   assert.ok(!P.group(items).includes(p.company), "group brief stays general");

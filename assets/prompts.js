@@ -33,17 +33,21 @@ export function headlines(items, max = 14) {
   return `\n\nHeadlines my news feed picked up today. Verify them, use the ones that matter to me, and go beyond them:\n${lines.join("\n")}`;
 }
 
-export function brief(p, items, len = "quick", d) {
+export function brief(p, items, len = "quick", moves = [], d) {
   const L = LENGTHS[len] || LENGTHS.quick;
+  const rivals = (p.watch && p.watch.length ? p.watch.map(w => String(w.name).split("/")[0].trim()) : p.competitors).slice(0, 20);
   const extra = len === "deep"
-    ? `Then add: "Risks I should watch", "Opportunities", and "Questions to ask my leadership team this week".`
-    : len === "standard" ? `Then add "What I should do this week": 3 concrete actions.` : "";
+    ? `Then add "Rival scorecard": one line per rival with their latest move and date, and "On the radar": dated events in the next 30 days (results, regulatory deadlines, deal closings, conferences).`
+    : len === "standard" ? `Then add "On the radar": dated events in the next 14 days that could move the industry.` : "";
+  const lines = (items || []).slice(0, 18).map(i => `- ${i.company ? `[${i.company}] ` : ""}${i.title} (${i.source}${i.when ? ", " + i.when : ""})`);
+  const mv = moves.length ? `\n\nRival share moves, last 30 days: ${moves.map(m => `${m.name} ${m.pct >= 0 ? "+" : ""}${m.pct.toFixed(1)}%`).join("; ")}.` : "";
   return `${header(p, d)}
 
-Task: Write my morning brief, readable in ${L.label}, about ${L.words} words.
-Cover the ${L.items} most important developments for me across: my company and competitors, my industry, India's economy and policy, global markets and geopolitics, tech and AI shifts, and my city.
-For each item: a bold one-line headline, two sentences on what happened, and one line starting "For you:" on why it matters to my role and company.
-Rank by importance to me, not by how big the story is globally. ${extra}${headlines(items)}`;
+Task: Write my morning industry brief on ${p.industry}, readable in ${L.label}, about ${L.words} words.
+I run this business and already know what is happening inside ${p.company}, so do not brief me on my own company. Brief me on everything around it.
+Cover the ${L.items} most important developments across: my rivals${rivals.length ? ` (${rivals.join(", ")})` : ""}; deals and consolidation in the industry; regulation and policy that changes demand or compliance; my customers' industries; new technology, AI and automation in the field; and market moves, including rival share prices and the macro numbers that drive our demand.
+For each: a bold one-line headline, two sentences of fact with the date, and one line starting "Why it matters:" on what it changes for the industry and players like us. State facts, not advice. Do not tell me what to do.
+Rank by importance to the industry, not by how big the story is globally. ${extra}${lines.length ? `\n\nHeadlines my news feed picked up. Verify them, use the ones that matter, and go beyond them:\n${lines.join("\n")}` : ""}${mv}`;
 }
 
 export function deskBrief(p, desk, items, d) {
