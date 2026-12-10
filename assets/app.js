@@ -249,13 +249,27 @@ const reg = it => REG.push(it) - 1;
 const HIDE = "dossier.hidden.v1";
 const hiddenSet = (() => { try { return new Set(JSON.parse(localStorage.getItem(HIDE) || "[]")); } catch { return new Set(); } })();
 const hkey = t => String(t || "").toLowerCase().slice(0, 70);
+// Company names in headlines are set in bold: rivals, the reader's company, competitors and clients.
+let nameRe = null, nameKey = "";
+function boldNames(html) {
+  if (!profile) return html;
+  const names = [...watchList().flatMap(c => W.names(c)), profile.company, ...(profile.competitors || []), ...(profile.clients_or_partners || [])]
+    .map(n => String(n || "").replace(/\b(limited|ltd|pvt|private|inc|plc|group|global|scientific|laboratories)\.?$/i, "").trim()).filter(n => n.length >= 3);
+  const key = names.join("|");
+  if (key !== nameKey) {
+    nameKey = key;
+    const parts = [...new Set(names.map(n => esc(n)))].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    nameRe = parts.length ? new RegExp(`(^|[^\\w&;])(${parts.join("|")})(?![\\w])`, "gi") : null;
+  }
+  return nameRe ? html.replace(nameRe, (m, pre, name) => `${pre}<strong>${name}</strong>`) : html;
+}
 function storyLi(it, showDesk, hidden) {
   const i = reg(it);
-  const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? esc(it.deskName || it.label) : ""}${it.why ? `<span class="chip">${esc(it.why)}</span>` : ""}</div>` : "";
+  const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? `<span class="${it.company ? "kco" : ""}">${esc(it.deskName || it.label)}</span>` : ""}${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>` : "";
   return `<li class="story"${hidden ? " hidden" : ""}>
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
     ${kick}
-    <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(W.cleanTitle(it.title))}</a></h4>
+    <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>
     <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
 }
 

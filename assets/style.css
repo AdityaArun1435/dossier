@@ -4,23 +4,26 @@
   color-scheme:light dark;
   --paper:#f5f1e8;--paper2:#ece6d8;--card:#fbf9f3;--ink:#16130f;--ink2:#4a443a;--mute:#7a7264;
   --rule:#d8cfbd;--rule2:#b9ad95;--accent:#8a1f2b;--accent2:#f3e3e0;--up:#1f6b3a;--down:#a12a2a;
-  --serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,"Segoe UI",sans-serif;
+  --ease:cubic-bezier(.32,.72,0,1);
+  --glass:color-mix(in srgb,var(--paper) 74%,transparent);--glass-strong:color-mix(in srgb,var(--paper) 86%,transparent);
+  --glass-hi:rgba(255,255,255,.7);--glass-edge:rgba(255,255,255,.55);--glass-shade:rgba(40,30,15,.10);
   --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
 }
 /* Theme: follows the phone unless the reader picks light or dark */
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark;
   --paper:#14120f;--paper2:#1d1a16;--card:#1a1814;--ink:#efe9dd;--ink2:#c9c1b2;--mute:#958c7c;
-  --rule:#2f2b24;--rule2:#4a4439;--accent:#e0717c;--accent2:#3a1d20;--up:#6fcf8f;--down:#f08a8a;}
+  --rule:#2f2b24;--rule2:#4a4439;--accent:#e0717c;--accent2:#3a1d20;--up:#6fcf8f;--down:#f08a8a;--glass-hi:rgba(255,255,255,.16);--glass-edge:rgba(255,255,255,.10);--glass-shade:rgba(0,0,0,.45);}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
   --paper:#14120f;--paper2:#1d1a16;--card:#1a1814;--ink:#efe9dd;--ink2:#c9c1b2;--mute:#958c7c;
-  --rule:#2f2b24;--rule2:#4a4439;--accent:#e0717c;--accent2:#3a1d20;--up:#6fcf8f;--down:#f08a8a;}}
+  --rule:#2f2b24;--rule2:#4a4439;--accent:#e0717c;--accent2:#3a1d20;--up:#6fcf8f;--down:#f08a8a;--glass-hi:rgba(255,255,255,.16);--glass-edge:rgba(255,255,255,.10);--glass-shade:rgba(0,0,0,.45);}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);font-variant-numeric:tabular-nums;
-  padding-bottom:calc(76px + var(--safe-b));-webkit-font-smoothing:antialiased}
+  padding-bottom:calc(104px + var(--safe-b));-webkit-font-smoothing:antialiased}
 a{color:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -342,8 +345,6 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .hide-x{position:absolute;top:10px;right:-6px;width:32px;height:32px;border:0;background:none;color:var(--mute);font-size:18px;line-height:1;opacity:.45;border-radius:50%}
 .hide-x:hover,.hide-x:focus-visible{opacity:1;background:var(--paper2)}
 .story h4,.story .kicker{padding-right:28px}
-.chip{display:inline-block;margin-left:10px;padding:1px 7px;border:1px solid var(--rule2);border-radius:999px;font:600 10.5px/1.6 var(--sans);letter-spacing:.04em;text-transform:none;color:var(--ink2);vertical-align:1px}
-.story .kicker .chip:first-child{margin-left:0}
 
 /* Stock detail */
 .mkt.tap{cursor:pointer}
@@ -361,3 +362,41 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .fsec{margin-top:6px}
 .fsec .section-title a{font:600 13px var(--sans);color:var(--accent);text-decoration:none}
 .fsec .stories .story:first-child h4{font-size:1.18em}
+
+/* ---------- Glass: the floating chrome, in the manner of Apple's Liquid Glass ----------
+   Content stays on paper for reading; only the controls that float over it are glass. */
+.tabs{left:50%;right:auto;bottom:calc(10px + var(--safe-b));transform:translateX(-50%);width:calc(100% - 24px);max-width:520px;
+  justify-content:space-between;padding:6px;border:1px solid var(--glass-edge);border-radius:32px;
+  background:color-mix(in srgb,var(--paper) 90%,transparent);-webkit-backdrop-filter:blur(30px) saturate(200%);backdrop-filter:blur(30px) saturate(200%);
+  box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(0,0,0,.04),0 12px 32px -10px var(--glass-shade),0 2px 6px rgba(0,0,0,.05)}
+.tabs::before,.sheet::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(160deg,rgba(255,255,255,.38),rgba(255,255,255,0) 38%,rgba(255,255,255,0) 70%,rgba(255,255,255,.12))}
+:root[data-theme=dark] .tabs::before,:root[data-theme=dark] .sheet::before{opacity:.35}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tabs::before,:root:not([data-theme=light]) .sheet::before{opacity:.35}}
+.tabs a{position:relative;z-index:1;max-width:none;border-radius:26px;min-height:52px;padding:7px 0 5px;font-size:11px;letter-spacing:.01em;
+  transition:background .35s var(--ease),color .2s,transform .2s var(--ease)}
+.tabs a:active{transform:scale(.94)}
+.tabs a[aria-current=page]{background:color-mix(in srgb,var(--ink) 8%,transparent);box-shadow:inset 0 1px 0 var(--glass-hi)}
+.sheet{background:var(--glass-strong);-webkit-backdrop-filter:blur(30px) saturate(190%);backdrop-filter:blur(30px) saturate(190%);
+  border:1px solid var(--glass-edge);border-bottom:0;border-radius:28px 28px 0 0;
+  box-shadow:inset 0 1px 0 var(--glass-hi),0 -18px 50px -12px var(--glass-shade);animation:up .42s var(--ease)}
+.sheet>*{position:relative}
+.sheet-back{background:rgba(10,8,5,.28);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+@keyframes up{from{transform:translateY(60px);opacity:0}}
+.seg{background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);
+  border:1px solid var(--glass-edge);box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.seg button{transition:background .3s var(--ease),color .2s,box-shadow .3s var(--ease)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 1px rgba(0,0,0,.06),0 3px 10px -2px rgba(0,0,0,.14),inset 0 1px 0 var(--glass-hi)}
+.toast{background:var(--glass-strong)!important;color:var(--ink)!important;-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);
+  border:1px solid var(--glass-edge);border-radius:20px!important;box-shadow:inset 0 1px 0 var(--glass-hi),0 12px 30px -8px var(--glass-shade)!important}
+.btn{transition:transform .2s var(--ease),background .2s,box-shadow .2s}
+.btn:active{transform:scale(.97)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tabs,.seg{background:var(--card)}.sheet,.toast{background:var(--paper)!important}}
+
+/* Story kicker: bold company, quiet tag, even spacing */
+.story .kicker{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-height:20px}
+.story .kicker .kco{font-weight:800;letter-spacing:.12em}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 9px;border-radius:999px;font:500 11.5px/1 var(--sans);
+  letter-spacing:0;text-transform:none;color:var(--ink2);background:color-mix(in srgb,var(--ink) 6%,transparent);
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--ink) 14%,transparent)}
+.story h4 strong{font-weight:700}
