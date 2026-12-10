@@ -81,6 +81,7 @@ function legacyCopy(text) {
 
 // ---------- live data ----------
 const NEWS_TTL = 15 * 60 * 1000;
+const MAX_PEOPLE = 24;
 const memo = {};
 
 async function getJSON(url) {
@@ -148,7 +149,8 @@ const forPrompt = items => items.map(i => ({ ...i, when: timeAgo(i.time) }));
 const watchList = () => (profile.watch || []).length ? profile.watch : (profile.competitors || []).map(name => ({ name, site: "", ticker: "" }));
 const deskTitle = id => ({ rivals: "Your rivals", people: "People & moves", industry: `Your industry`, economy: "Economy & markets", tech: "Tech & AI", city: profile.city || "Your city" })[id];
 const deskHref = id => id === "rivals" ? "#watch" : `#desk-${id}`;
-const rankRivals = items => [...items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0));
+// Rivals read newest first; weak stories are already filtered out by relevance.
+const rankRivals = items => [...items].sort((a, b) => (b.time || 0) - (a.time || 0));
 
 // Stories already owned by a higher-priority desk, so each story lives in one place.
 async function claimedBefore(id, force) {
@@ -460,9 +462,42 @@ function deskPage(id) {
   <div id="deskNews">${skeleton(6)}</div>${foot()}`;
 }
 
+// Leaders of the reader's rivals and the regulators of their field, checked and kept in data/leaders.json.
+let leaders = null;
+async function keyPeople() {
+  leaders = leaders || await getJSON("/data/leaders.json").catch(() => ({ companies: {}, fields: [] }));
+  const biz = [profile.industry, ...(profile.sector_keywords || []), profile.company].join(" ").toLowerCase();
+  const key = n => String(n || "").toLowerCase().replace(/\b(limited|ltd|group|global|scientific|laboratories|labs|inc|plc|sa|ag)\b\.?/g, "").trim();
+  // Whole-word match only: "ALS" must not match "Alstom".
+  const find = n => { const k = key(n); if (!k) return []; return leaders.companies[k] || Object.entries(leaders.companies).find(([c]) => k.startsWith(c + " ") || c.startsWith(k + " "))?.[1] || []; };
+  const out = [], seen = new Set((profile.people || []).map(x => x.split("(")[0].trim().toLowerCase()));
+  const add = ([name, org, role], why) => { const k = name.toLowerCase(); if (seen.has(k)) return; seen.add(k); out.push({ name, org, role, why }); };
+  find(profile.company).forEach(x => add(x, "Your company"));
+  watchList().forEach(c => W.names(c).forEach(n => find(n).forEach(x => add(x, "Rival"))));
+  (profile.competitors || []).forEach(n => find(n).forEach(x => add(x, "Rival")));
+  leaders.fields.filter(f => new RegExp(f.match).test(biz)).forEach(f => f.people.forEach(x => add(x, "Your field")));
+  return out;
+}
+async function fillKeyPeople() {
+  const box = $("keyPeople"); if (!box) return;
+  const list = await keyPeople();
+  if (!box.isConnected) return;
+  box.innerHTML = list.length ? `<div class="section-title"><h3>Key people in your field</h3>${list.length > 1 ? `<button data-act="followall">Follow all ${list.length}</button>` : ""}</div>
+    <ul class="kp">${list.map(x => `<li><div><b>${esc(x.name)}</b><span>${esc(x.role)}, ${esc(x.org)}</span></div><span class="tag">${esc(x.why)}</span>
+      <button class="kp-add" data-act="follow" data-who="${esc(`${x.name} (${x.org})`)}" aria-label="Follow ${esc(x.name)}">Follow</button></li>`).join("")}</ul>
+    <p class="note">Leaders of your rivals and the regulators in your field, checked ${esc(new Date((leaders.updated || "") + "T00:00:00").toLocaleDateString("en-GB", { month: "short", year: "numeric" }))}. Following someone adds their news to this desk.</p>` : "";
+}
+function follow(list) {
+  const have = new Set((profile.people || []).map(x => x.toLowerCase()));
+  const ppl = [...(profile.people || []), ...list.filter(x => !have.has(x.toLowerCase()))].slice(0, MAX_PEOPLE);
+  setProfile({ ...profile, people: ppl });
+  delete memo["desk:people"]; try { sessionStorage.removeItem("desk:people"); } catch {}
+  return ppl;
+}
+
 function peopleBlock() {
   const ppl = profile.people || [];
-  return `<div class="section-title"><h3>People you follow</h3><button data-act="keypeople">Who should I follow?</button></div>
+  return `<div id="keyPeople"></div><div class="section-title"><h3>People you follow</h3><button data-act="keypeople">Ask my AI for more</button></div>
   ${ppl.length ? `<ul class="people">${ppl.map((x, i) => `<li><button class="pname" data-act="person" data-who="${esc(x)}">${esc(x)}</button><button class="px" data-act="rmperson" data-i="${i}" aria-label="Stop following ${esc(x)}">×</button></li>`).join("")}</ul>`
     : `<p class="empty">You're not following anyone yet. Tap <b>Who should I follow?</b> and your AI will suggest the people who matter in your field.</p>`}
   <form id="peopleForm" novalidate>
@@ -481,10 +516,15 @@ async function fillDesk(id, force) {
   // Stories that belong to a higher desk are shown there, not repeated here.
   res = { ...res, groups: res.groups.map(g => ({ ...g, items: g.items.filter(it => !owned.has(hkey(it.title))) })) };
   deskCache[id] = res;
-  box.innerHTML = res.groups.map(g => `
+  if (id === "people") fillKeyPeople();
+  // People with no news this month are listed once at the end, not as empty sections.
+  const quiet = res.groups.filter(g => g.person && !g.items.length && !g.error).map(g => g.label);
+  const shown = res.groups.filter(g => !(g.person && !g.items.length && !g.error));
+  box.innerHTML = shown.map(g => `
     <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
     ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
-      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : g.person ? "No news about them this month. Tap <b>What are they up to?</b> for a wider search." : "No coverage from verified outlets in this period."}</p>`}`).join("")
+      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : "No coverage from verified outlets in this period."}</p>`}`).join("")
+    + (quiet.length ? `<p class="note">No news this month about ${esc(quiet.join(", "))}. Tap a name above for a wider search.</p>` : "")
     + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
 const deskCache = {};
@@ -503,17 +543,26 @@ PAGES.markets = () => `
 
 let lastQuotes = [];
 // ---------- stock detail sheet ----------
-const RANGE_LABELS = [["1mo", "1M"], ["6mo", "6M"], ["1y", "1Y"], ["5y", "5Y"]];
-let stockSym = "", stockName = "", stockRange = "1y";
+const RANGE_LABELS = [["1d", "1D"], ["5d", "5D"], ["1mo", "1M"], ["6mo", "6M"], ["1y", "1Y"], ["5y", "5Y"]];
+const RANGE_NAME = { "1d": "today", "5d": "5 days", "1mo": "1 month", "6mo": "6 months", "1y": "1 year", "5y": "5 years" };
+let stockSym = "", stockName = "", stockRange = "1y", stockData = null;
 const dstr = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+// How a point's time reads for this range: clock time intraday, day and time for 5 days, a date otherwise.
+const tstr = (t, range) => !t ? "" : range === "1d" ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+  : range === "5d" ? new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : dstr(t);
 function openStock(sym, name) {
   stockSym = sym; stockName = name || sym;
-  openSheet(`<h3 id="sheetTitle">${esc(stockName)}</h3>
-    <p class="sub" id="stkSub">${esc(sym)}</p>
-    <div class="seg" role="group" aria-label="Period" id="stkSeg">${RANGE_LABELS.map(([r, l]) => `<button data-sact="stockrange" data-r="${r}" aria-pressed="${stockRange === r}">${l}</button>`).join("")}</div>
-    <div id="stkBody" style="margin-top:14px">${skeleton(4)}</div>
-    <a class="btn ghost block" style="margin-top:14px" href="https://finance.yahoo.com/quote/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Open in Yahoo Finance →</a>`);
+  openSheet(`<div class="stk-head"><div><h3 id="sheetTitle">${esc(stockName)}</h3><p class="sub" id="stkSub">${esc(sym)}</p></div></div>
+    <div class="seg stk-seg" role="group" aria-label="Period" id="stkSeg">${RANGE_LABELS.map(([r, l]) => `<button data-sact="stockrange" data-r="${r}" aria-pressed="${stockRange === r}">${l}</button>`).join("")}</div>
+    <div id="stkBody">${skeleton(4)}</div>
+    <a class="btn ghost block" style="margin-top:18px" href="https://finance.yahoo.com/quote/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Open in Yahoo Finance →</a>`);
   loadStock();
+}
+// A range bar: where today's price sits between a low and a high.
+function rangeBar(lo, hi, now) {
+  if (lo == null || hi == null || hi <= lo) return "";
+  const at = Math.max(0, Math.min(100, ((now - lo) / (hi - lo)) * 100));
+  return `<div class="rbar"><i style="left:${at.toFixed(1)}%"></i></div><div class="rbar-l"><span>${fmt(lo)}</span><span>${fmt(hi)}</span></div>`;
 }
 async function loadStock() {
   const box = $("stkBody"); if (!box) return;
@@ -521,30 +570,75 @@ async function loadStock() {
   let d;
   try { d = await getJSON(`/api/quotes?s=${encodeURIComponent(sym)}&range=${range}`); } catch { d = { error: "offline" }; }
   if (!$("stkBody") || sym !== stockSym || range !== stockRange) return;
-  if (d.error) { box.innerHTML = `<p class="empty">Couldn't load the history right now. Use Yahoo Finance below.</p>`; return; }
+  if (d.error) { box.innerHTML = `<p class="empty">No price history for this period right now. Try another period, or open Yahoo Finance below.</p>`; return; }
+  stockData = d;
   $("stkSub").textContent = [d.symbol, d.exchange, d.currency].filter(Boolean).join(" · ");
-  const pts = d.points, W_ = 640, H = 200, pad = 6;
-  const vs = pts.map(p => p[1]), mn = Math.min(...vs), mx = Math.max(...vs), t0 = pts[0][0], t1 = pts[pts.length - 1][0];
-  const x = t => pad + (t - t0) / ((t1 - t0) || 1) * (W_ - pad * 2), y = v => pad + (mx - v) / ((mx - mn) || 1) * (H - pad * 2);
-  const up = (d.change || 0) >= 0;
-  const line = pts.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
-  const hiPt = pts.reduce((a, b) => (b[1] > a[1] ? b : a)), loPt = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
-  const rangeName = { "1mo": "1 month", "6mo": "6 months", "1y": "1 year", "5y": "5 years" }[range];
+  const pts = d.points, W_ = 640, H = 220, padT = 12, padB = 8;
+  const vs = pts.map(p => p[1]).concat(range === "1d" && d.base ? [d.base] : []);
+  const mn = Math.min(...vs), mx = Math.max(...vs);
+  // Intraday and 5-day charts are spaced by trading sample, so nights and weekends don't leave gaps.
+  const byIndex = range === "1d" || range === "5d";
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  const x = (p, i) => byIndex ? (i / Math.max(1, pts.length - 1)) * W_ : ((p[0] - t0) / ((t1 - t0) || 1)) * W_;
+  const y = v => padT + (mx - v) / ((mx - mn) || 1) * (H - padT - padB);
+  const up = (d.change || 0) >= 0, col = up ? "var(--up)" : "var(--down)";
+  const xy = pts.map((p, i) => [x(p, i), y(p[1])]);
+  const line = xy.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(" ");
+  const area = `M0,${H} L${line.replace(/ /g, " L")} L${W_},${H} Z`;
+  const baseY = range === "1d" && d.base ? y(d.base) : null;
   box.innerHTML = `
-    <div class="stk-top"><span class="px">${fmt(d.price)}</span> <span class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(d.change || 0))}%</span> <span class="meta">over ${rangeName}</span></div>
-    <svg class="stk-chart" viewBox="0 0 ${W_} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(stockName)} price over ${rangeName}">
-      <polyline points="${line}" fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      <circle cx="${x(hiPt[0])}" cy="${y(hiPt[1])}" r="3" fill="var(--ink)"/><circle cx="${x(loPt[0])}" cy="${y(loPt[1])}" r="3" fill="var(--ink)"/>
-    </svg>
-    <div class="stk-axis meta"><span>${esc(dstr(t0))}</span><span>${esc(dstr(t1))}</span></div>
-    <dl class="kv stk-kv">
-      <dt>${{ "1mo": "1-month", "6mo": "6-month", "1y": "1-year", "5y": "5-year" }[range]} high</dt><dd>${fmt(d.high && d.high.v)} <span class="meta">${esc(dstr(d.high && d.high.t))}</span></dd>
-      <dt>${{ "1mo": "1-month", "6mo": "6-month", "1y": "1-year", "5y": "5-year" }[range]} low</dt><dd>${fmt(d.low && d.low.v)} <span class="meta">${esc(dstr(d.low && d.low.t))}</span></dd>
-      ${d.dayHigh != null ? `<dt>Today's range</dt><dd>${fmt(d.dayLow)} – ${fmt(d.dayHigh)}</dd>` : ""}
-      ${d.yearHigh != null ? `<dt>52-week range</dt><dd>${fmt(d.yearLow)} – ${fmt(d.yearHigh)}</dd>` : ""}
-      ${d.price && d.yearHigh ? `<dt>From 52-week high</dt><dd>${fmt((d.price / d.yearHigh - 1) * 100, 1)}%</dd>` : ""}
-    </dl>
-    <p class="meta">Prices in ${esc(d.currency)} from Yahoo Finance; may be delayed. ${d.time ? `Last price ${esc(timeAgo(d.time))}.` : ""}</p>`;
+    <div class="stk-top"><span class="px" id="stkPx">${fmt(d.price)}</span>
+      <span class="stk-chg ${up ? "up" : "down"}" id="stkChg">${up ? "▲" : "▼"} ${fmt(Math.abs(d.change || 0))}%</span></div>
+    <div class="stk-when meta" id="stkWhen">${range === "1d" ? "Today, from yesterday's close" : `Over ${RANGE_NAME[range]}`}</div>
+    <div class="stk-wrap" id="stkWrap">
+      <svg class="stk-chart" id="stkSvg" viewBox="0 0 ${W_} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(stockName)} price over ${RANGE_NAME[range]}. Touch and drag to read prices.">
+        <defs><linearGradient id="stkFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+        ${baseY != null ? `<line x1="0" x2="${W_}" y1="${baseY}" y2="${baseY}" class="stk-base" vector-effect="non-scaling-stroke"/>` : ""}
+        <path d="${area}" fill="url(#stkFill)"/>
+        <polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        <line id="stkX" class="stk-x" x1="0" x2="0" y1="0" y2="${H}" vector-effect="non-scaling-stroke" visibility="hidden"/>
+      </svg>
+      <span class="stk-dot" id="stkDot" hidden></span>
+      <div class="stk-tip" id="stkTip" hidden></div>
+    </div>
+    <div class="stk-axis meta"><span>${esc(tstr(t0, range))}</span><span>${esc(tstr(t1, range))}</span></div>
+    <div class="stk-stats">
+      <div class="st"><span class="st-l">${range === "1d" ? "Day" : RANGE_NAME[range].replace(/^\w/, c => c.toUpperCase())} high</span><b>${fmt(d.high && d.high.v)}</b><span class="meta">${esc(tstr(d.high && d.high.t, range))}</span></div>
+      <div class="st"><span class="st-l">${range === "1d" ? "Day" : RANGE_NAME[range].replace(/^\w/, c => c.toUpperCase())} low</span><b>${fmt(d.low && d.low.v)}</b><span class="meta">${esc(tstr(d.low && d.low.t, range))}</span></div>
+      ${d.dayHigh != null ? `<div class="st wide"><span class="st-l">Today's range</span>${rangeBar(d.dayLow, d.dayHigh, d.price)}</div>` : ""}
+      ${d.yearHigh != null ? `<div class="st wide"><span class="st-l">52-week range</span>${rangeBar(d.yearLow, d.yearHigh, d.price)}
+        ${d.price ? `<span class="meta">${fmt(Math.abs((d.price / d.yearHigh - 1) * 100), 1)}% below the 52-week high</span>` : ""}</div>` : ""}
+    </div>
+    <p class="meta stk-note">Prices in ${esc(d.currency)} from Yahoo Finance; may be delayed. ${d.time ? `Last price ${esc(timeAgo(d.time))}.` : ""}</p>`;
+  scrubStock(xy, W_, H);
+}
+// Touch or hover the chart to read the price and date at any point, like the iPhone Stocks app.
+function scrubStock(xy, W_, H) {
+  const wrap = $("stkWrap"), svg = $("stkSvg"); if (!wrap || !stockData) return;
+  const d = stockData, range = stockRange, pts = d.points;
+  const px = $("stkPx"), chg = $("stkChg"), when = $("stkWhen"), tip = $("stkTip"), dot = $("stkDot"), vx = $("stkX");
+  const rest = { px: px.textContent, chg: chg.textContent, cls: chg.className, when: when.textContent };
+  const show = e => {
+    const r = svg.getBoundingClientRect();
+    const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * W_;
+    let i = 0, best = Infinity; xy.forEach(([a], k) => { const dd = Math.abs(a - fx); if (dd < best) { best = dd; i = k; } });
+    const [a, b] = xy[i], p = pts[i];
+    const sx = (a / W_) * r.width, sy = (b / H) * r.height;
+    vx.setAttribute("x1", a); vx.setAttribute("x2", a); vx.setAttribute("visibility", "visible");
+    dot.hidden = false; dot.style.left = `${sx}px`; dot.style.top = `${svg.offsetTop + sy}px`;
+    const pct = d.base ? (p[1] / d.base - 1) * 100 : 0;
+    tip.hidden = false; tip.textContent = tstr(p[0], range);
+    tip.style.left = `${Math.max(50, Math.min(r.width - 50, sx))}px`;
+    px.textContent = fmt(p[1]);
+    chg.className = `stk-chg ${pct >= 0 ? "up" : "down"}`; chg.textContent = `${pct >= 0 ? "▲" : "▼"} ${fmt(Math.abs(pct))}%`;
+    when.textContent = range === "1d" ? `At ${tstr(p[0], range)}, from yesterday's close` : `On ${tstr(p[0], range)}, since ${tstr(pts[0][0], range)}`;
+  };
+  const hide = () => { vx.setAttribute("visibility", "hidden"); dot.hidden = true; tip.hidden = true; px.textContent = rest.px; chg.textContent = rest.chg; chg.className = rest.cls; when.textContent = rest.when; };
+  svg.addEventListener("pointerdown", e => { svg.setPointerCapture(e.pointerId); show(e); });
+  svg.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) show(e); });
+  svg.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") hide(); });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("pointercancel", hide);
 }
 // Listed rivals from Competitor Watch, the reader's own company first.
 function rivalTickerList() {
@@ -588,7 +682,15 @@ function money(v, cur) {
   return neg ? `−${s}` : s;
 }
 const pctTxt = v => v == null || !isFinite(v) ? "–" : `${fmt(v, 1)}%`;
-const qLabel = d => { const t = new Date(d + "T00:00:00Z"); return isNaN(t) ? d : `Quarter to ${t.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}`; };
+const qLabel = (d, per) => { const t = new Date(d + "T00:00:00Z"); return isNaN(t) ? d : `${per === "year" ? "Year" : "Quarter"} to ${t.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })}`; };
+// Names as the reader knows them: from Competitor Watch and the profile, not Yahoo's short codes ("ALS FPO [ALQ]").
+function tickerName(sym, fallback) {
+  const w = (profile.watch || []).find(c => c.ticker === sym);
+  if (w) return W.names(w)[0];
+  if (profile.company_ticker === sym) return profile.company;
+  const f = String(fallback || sym).replace(/\s*\[[^\]]*\]|\bFPO\b|\bN$/g, "").replace(/\.$/, "").trim();
+  return /^[A-Z0-9 .&'-]+$/.test(f) ? f.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()) : f;
+}
 
 function bars(vals, cur) {
   const v = vals.filter(x => x != null); if (v.length < 2) return "";
@@ -605,7 +707,7 @@ function finTickers() {
 PAGES.earnings = () => `
   <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
   <div class="page-head"><div class="kicker">Results</div><h2>Company Financials</h2>
-  <p class="lede">Latest reported quarter: revenue, EBITDA, margins and growth, straight from the filings data.</p></div>
+  <p class="lede">Latest reported results: revenue, EBITDA, margins and growth. Quarterly where the company reports quarters, otherwise its latest full year.</p></div>
   <div class="seg" role="group" aria-label="Which companies" style="margin-top:16px">
     <button data-act="finset" data-set="mine" aria-pressed="${finSet === "mine" && profile.stock_tickers.length > 0}" ${profile.stock_tickers.length ? "" : "disabled"}>You &amp; rivals</button>
     <button data-act="finset" data-set="bell" aria-pressed="${finSet === "bell" || !profile.stock_tickers.length}">Bellwethers</button></div>
@@ -623,13 +725,13 @@ async function fillEarnings(force) {
     const [f, q] = await Promise.all([getJSON(`/api/fundamentals?s=${encodeURIComponent(syms.join(","))}`), fetchQuotes(syms, force).catch(() => [])]);
     finRows = (f.companies || []).map(c => {
       const qq = q.find(x => x.symbol === c.symbol) || {};
-      const name = qq.name && !/^\^/.test(qq.name) ? qq.name : c.symbol;
+      const name = tickerName(c.symbol, qq.name && !/^\^/.test(qq.name) ? qq.name : c.symbol);
       const h = c.history || [], L = h[0] || {}, cur = c.currency || qq.currency;
-      // Year-ago quarter: the one closest to 365 days before the latest, within 45 days.
+      // Year-ago period: the one closest to 365 days before the latest, within 45 days.
       const t0 = Date.parse(L.date), Y = h.slice(1).find(x => Math.abs((t0 - Date.parse(x.date)) / 864e5 - 365) <= 45) || null;
       const rev = L.revenue, ebitda = L.ebitda ?? (L.ebit != null ? null : null);
       const r = {
-        symbol: c.symbol, name, cur, date: L.date, ok: !c.error && !!L.date,
+        symbol: c.symbol, name, cur, date: L.date, per: c.period || "quarter", ok: !c.error && !!L.date,
         rev, ebitda, op: L.operatingIncome ?? L.ebit, net: L.netIncome,
         growth: rev != null && Y && Y.revenue ? ((rev - Y.revenue) / Math.abs(Y.revenue)) * 100 : null,
         em: rev && ebitda != null ? (ebitda / rev) * 100 : null,
@@ -637,7 +739,7 @@ async function fillEarnings(force) {
         nm: rev && L.netIncome != null ? (L.netIncome / rev) * 100 : null,
         trend: [...h].reverse().map(x => x.revenue)
       };
-      r.text = `${qLabel(r.date)}: revenue ${money(r.rev, cur)} (${pctTxt(r.growth)} YoY), EBITDA ${money(r.ebitda, cur)} (${pctTxt(r.em)} margin), operating margin ${pctTxt(r.om)}, net profit ${money(r.net, cur)} (${pctTxt(r.nm)} margin)`;
+      r.text = `${qLabel(r.date, r.per)}: revenue ${money(r.rev, cur)} (${pctTxt(r.growth)} YoY), EBITDA ${money(r.ebitda, cur)} (${pctTxt(r.em)} margin), operating margin ${pctTxt(r.om)}, net profit ${money(r.net, cur)} (${pctTxt(r.nm)} margin)`;
       return r;
     });
     renderFin();
@@ -649,9 +751,9 @@ function renderFin() {
   const key = { growth: "growth", net: "nm", ebitda: "em", size: "rev" }[finSort];
   const rows = [...finRows].sort((a, b) => (b.ok - a.ok) || ((b[key] ?? -Infinity) - (a[key] ?? -Infinity)));
   view.querySelectorAll("[data-act=finsort]").forEach(x => x.setAttribute("aria-pressed", x.dataset.sort === finSort));
-  box.innerHTML = rows.map(r => !r.ok ? `<div class="fin"><div class="fin-h"><b>${esc(r.name)}</b><span class="meta">${esc(r.symbol)} · no results data</span></div></div>` : `
+  box.innerHTML = rows.map(r => !r.ok ? `<div class="fin"><div class="fin-h"><b>${esc(r.name)}</b><a class="meta" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/financials" target="_blank" rel="noopener">${esc(r.symbol)} · figures on Yahoo →</a></div></div>` : `
     <div class="fin">
-      <div class="fin-h"><div><b>${esc(r.name)}</b><div class="meta">${esc(qLabel(r.date))} · ${esc(r.cur || "")}</div></div>${bars(r.trend, r.cur)}</div>
+      <div class="fin-h"><div><b>${esc(r.name)}</b><div class="meta">${esc(qLabel(r.date, r.per))} · ${esc(r.cur || "")}${r.per === "year" ? ` · <span title="Reports half-yearly">latest full year</span>` : ""}</div></div>${bars(r.trend, r.cur)}</div>
       <dl class="fin-g">
         <div><dt>Revenue</dt><dd class="num">${money(r.rev, r.cur)}</dd><dd class="${r.growth == null ? "meta" : r.growth >= 0 ? "up" : "down"}">${r.growth == null ? "–" : (r.growth >= 0 ? "▲ " : "▼ ") + pctTxt(Math.abs(r.growth))} YoY</dd></div>
         <div><dt>EBITDA</dt><dd class="num">${money(r.ebitda, r.cur)}</dd><dd class="meta">${pctTxt(r.em)} margin</dd></div>
@@ -666,7 +768,7 @@ PAGES.rates = () => `
   <div class="page-head"><div class="kicker">Central banks</div><h2>Rates Board</h2>
   <p class="lede">Where the big central banks stand, their last move and when they meet next.</p></div>
   <div class="btnrow"><button class="btn" data-act="ratesai">What these rates mean for me</button></div>
-  <div class="strip" id="yieldStrip" aria-label="Bond yields and currencies"></div>
+  <div class="mk-grid" id="yieldStrip" aria-label="Bond yields and currencies"></div>
   <div id="ratesBox">${skeleton(6)}</div>${foot()}`;
 
 let ratesData = null;
@@ -678,7 +780,8 @@ async function fillRates() {
     box.innerHTML = `<p class="meta" style="margin-top:14px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))}. ${esc(ratesData.note)}</p>` +
       banks.map(b => `<div class="rate">
         <div class="rate-h"><div><span class="kicker">${esc(b.country)}</span><b>${esc(b.bank)}</b></div>
-          <div class="rate-v"><span class="${b.dir === "up" ? "down" : b.dir === "down" ? "up" : ""}">${b.dir === "up" ? "▲" : b.dir === "down" ? "▼" : "■"}</span> ${esc(b.rate)}<small>${esc(b.measure)}</small></div></div>
+          <div class="rate-v">${esc(b.rate)}<small>${esc(b.measure)}</small></div></div>
+        <p class="rate-sum"><span class="tag ${b.dir === "up" ? "t-up" : b.dir === "down" ? "t-down" : "t-flat"}">${b.dir === "up" ? "Raised" : b.dir === "down" ? "Cut" : "On hold"}</span> ${esc(b.summary || "")}</p>
         <dl class="rate-g"><div><dt>Last move</dt><dd>${esc(b.last)}</dd></div><div><dt>Next meeting</dt><dd>${esc(b.next)}</dd></div><div><dt>Stance</dt><dd>${esc(b.stance)}</dd></div></dl>
         <p class="src"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p>
         <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></div>`).join("");
@@ -693,7 +796,7 @@ async function fillRates() {
   fetchQuotes(["^TNX", "INR=X", "EURUSD=X", "JPY=X", "DX-Y.NYB"]).then(qs => {
     if (!ys.isConnected) return;
     const names = { "^TNX": "US 10-yr yield", "INR=X": "USD / INR", "EURUSD=X": "EUR / USD", "JPY=X": "USD / JPY", "DX-Y.NYB": "Dollar index" };
-    ys.innerHTML = qs.filter(q => q.price != null).map(q => `<div class="tick"><b>${esc(names[q.symbol] || q.symbol)}</b><span>${fmt(q.price)}${q.symbol === "^TNX" ? "%" : ""}</span> ${chg(q)}</div>`).join("");
+    ys.innerHTML = qs.filter(q => q.price != null).map(q => `<button class="mk" data-act="stock" data-s="${esc(q.symbol)}" data-n="${esc(names[q.symbol] || q.symbol)}"><span class="mk-n">${esc(names[q.symbol] || q.symbol)}</span><b class="mk-p">${fmt(q.price)}${q.symbol === "^TNX" ? "%" : ""}</b><span class="mk-c">${chg(q)}</span></button>`).join("");
   }).catch(() => {});
 }
 
@@ -744,16 +847,17 @@ async function fillRegion(force) {
   const box = $("regionBox"); if (!box) return;
   const r = REGIONS.find(x => x.id === region);
   box.innerHTML = `<div class="section-title"><h3>${esc(r.name)}</h3><button data-act="regionai">Brief me on it</button></div>
-    <div class="strip" id="regionMk"></div><div id="regionNews">${skeleton(5)}</div>`;
+    <div class="mk-grid" id="regionMk">${r.mk.map(([, n]) => `<div class="mk"><span class="mk-n">${esc(n)}</span><b class="mk-p">–</b></div>`).join("")}</div>
+    <h4 class="sub-h">Latest headlines</h4><div id="regionNews">${skeleton(5)}</div>`;
   fetchQuotes(r.mk.map(m => m[0]), force).then(qs => {
     const el = $("regionMk"); if (!el) return;
-    el.innerHTML = r.mk.map(([s, n]) => { const q = qs.find(x => x.symbol === s) || {}; return `<div class="tick"><b>${esc(n)}</b><span>${q.price != null ? fmt(q.price) : "–"}</span> ${q.price != null ? chg(q) : ""}</div>`; }).join("");
+    el.innerHTML = r.mk.map(([s, n]) => { const q = qs.find(x => x.symbol === s) || {}; return `<button class="mk" data-act="stock" data-s="${esc(s)}" data-n="${esc(n)}"><span class="mk-n">${esc(n)}</span><b class="mk-p">${q.price != null ? fmt(q.price) : "–"}</b>${q.price != null ? `<span class="mk-c">${chg(q)}</span>` : ""}</button>`; }).join("");
   }).catch(() => {});
   try {
     const res = await fetchDesk(`region-${region}`, force); deskCache[`region-${region}`] = res;
     const el = $("regionNews"); if (!el) return;
     const items = deskItems(res).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 10);
-    el.innerHTML = items.length ? `<ul class="stories">${items.map(it => storyLi({ ...it, deskName: it.label }, true)).join("")}</ul>` : `<p class="empty">No fresh headlines for this region.</p>`;
+    el.innerHTML = items.length ? `<ul class="stories">${items.map(it => storyLi({ ...it, why: String(it.label || "").replace(/^[^:]*:\s*/, "").replace(/^\w/, c => c.toUpperCase()) })).join("")}</ul>` : `<p class="empty">No fresh headlines for this region.</p>`;
   } catch { const el = $("regionNews"); if (el) el.innerHTML = `<p class="empty">Couldn't load news for this region.</p>`; }
 }
 
@@ -1108,9 +1212,9 @@ function renderWatch() {
   const block = (title, its, sub, empty) => `<div class="section-title"><h3>${esc(title)}</h3>${sub ? `<span class="meta">${esc(sub)}</span>` : ""}</div>
     ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
   let html;
-  const ranked = arr => [...arr].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0));
+  const ranked = arr => [...arr].sort((a, b) => (b.time || 0) - (a.time || 0));
   if (watchView === "topic") {
-    const top = ranked(items).slice(0, 5);
+    const top = [...items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0)).slice(0, 5).sort((a, b) => (b.time || 0) - (a.time || 0));
     const topKeys = new Set(top.map(i => i.link));
     html = top.length ? `<div class="section-title"><h3>Top for you</h3><span class="meta">most relevant to ${esc(profile.company)}</span></div><ul class="stories">${top.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">No verified news about your rivals in this period.</p>`;
     html += W.CATS.map(c => { const its = ranked(items.filter(i => i.cat === c.id && !topKeys.has(i.link))); return its.length ? block(c.name, its, `${its.length} more`, "") : ""; }).join("");
@@ -1252,6 +1356,8 @@ view.addEventListener("click", e => {
   }
   else if (a === "person") launch(P.personBrief(profile, b.dataset.who), `What ${b.dataset.who.split(" (")[0]} has been up to`);
   else if (a === "keypeople") launch(P.keyPeople(profile), "Who to follow in your field", "Your AI lists the people who matter to you. Copy its PEOPLE line back here.");
+  else if (a === "follow") { const ppl = follow([b.dataset.who]); go(); toast(`Following ${ppl.length} people.`); }
+  else if (a === "followall") { keyPeople().then(l => { const ppl = follow(l.map(x => `${x.name} (${x.org})`)); go(); toast(`Following ${ppl.length} people.`); }); }
   else if (a === "rmperson") { const ppl = [...(profile.people || [])]; ppl.splice(+b.dataset.i, 1); setProfile({ ...profile, people: ppl }); go(); toast("Removed."); }
   else if (a === "picklens") { setProfile({ ...profile, lensRole: b.dataset.id }); go(); toast(`Lens set to ${role(b.dataset.id).full}.`); }
   else if (a === "finset") { finSet = b.dataset.set; go(); }
@@ -1328,9 +1434,7 @@ view.addEventListener("submit", e => {
   } else if (f.id === "peopleForm") {
     const add = parsePeople($("addPeople").value);
     if (!add.length) { $("peopleErr").textContent = "Add at least one name, like: Radhika Gupta (Edelweiss AMC)."; return; }
-    const have = new Set((profile.people || []).map(x => x.toLowerCase()));
-    const ppl = [...(profile.people || []), ...add.filter(x => !have.has(x.toLowerCase()))].slice(0, 10);
-    setProfile({ ...profile, people: ppl }); go(); toast(`Following ${ppl.length} ${ppl.length === 1 ? "person" : "people"}.`);
+    const ppl = follow(add); go(); toast(`Following ${ppl.length} ${ppl.length === 1 ? "person" : "people"}.`);
   } else if (f.id === "editForm") {
     const raw = {}; FIELDS.forEach(([k]) => (raw[k] = f.elements[k].value));
     const p = normalise(raw); const m = missing(p);

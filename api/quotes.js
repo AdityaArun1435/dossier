@@ -39,7 +39,7 @@ async function one(sym) {
 }
 
 // Detail view for one symbol: closes over a range, with the period's high and low and when they happened.
-const RANGES = { "1mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk" };
+const RANGES = { "1d": "5m", "5d": "15m", "1mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk" };
 export function shapeHistory(sym, range, json) {
   const r = json && json.chart && json.chart.result && json.chart.result[0];
   if (!r || !r.meta) return { symbol: sym, error: "no data" };
@@ -53,13 +53,15 @@ export function shapeHistory(sym, range, json) {
     if (!hi || H > hi.v) hi = { v: H, t };
     if (!lo || L < lo.v) lo = { v: L, t };
   });
-  const first = pts[0][1], price = m.regularMarketPrice ?? pts[pts.length - 1][1];
+  // One day is measured from yesterday's close, like every stock app; longer ranges from the first point.
+  const first = range === "1d" ? (m.chartPreviousClose ?? m.previousClose ?? pts[0][1]) : pts[0][1];
+  const price = m.regularMarketPrice ?? pts[pts.length - 1][1];
   return {
     symbol: sym, range, name: m.longName || m.shortName || sym, currency: m.currency || "", exchange: m.fullExchangeName || m.exchangeName || "",
     price, time: m.regularMarketTime ? m.regularMarketTime * 1000 : null,
     dayHigh: m.regularMarketDayHigh ?? null, dayLow: m.regularMarketDayLow ?? null,
     yearHigh: m.fiftyTwoWeekHigh ?? null, yearLow: m.fiftyTwoWeekLow ?? null,
-    high: hi, low: lo, change: first ? (price / first - 1) * 100 : null,
+    high: hi, low: lo, base: first, change: first ? (price / first - 1) * 100 : null,
     points: pts.map(p => [p[0], p[1]])
   };
 }
@@ -78,8 +80,8 @@ export default async function handler(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "GET only" }); }
   if (req.query.range) {
     const sym = String(req.query.s || "").trim(), range = String(req.query.range);
-    if (!OK.test(sym) || !RANGES[range]) return res.status(400).json({ error: "Use s=SYMBOL&range=1mo|6mo|1y|5y" });
-    res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=1800");
+    if (!OK.test(sym) || !RANGES[range]) return res.status(400).json({ error: "Use s=SYMBOL&range=1d|5d|1mo|6mo|1y|5y" });
+    res.setHeader("Cache-Control", `public, s-maxage=${/d$/.test(range) ? 60 : 600}, stale-while-revalidate=1800`);
     return res.status(200).json(await history(sym, range));
   }
   const syms = [...new Set(String(req.query.s || "").split(",").map(s => s.trim()).filter(s => OK.test(s)))].slice(0, 16);

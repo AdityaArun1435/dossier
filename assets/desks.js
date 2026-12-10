@@ -1,4 +1,5 @@
 // The desks and the news searches behind each one, built from the reader's profile.
+import { fieldWords } from "./watch.js";
 
 const or = arr => arr.filter(Boolean).map(s => (/\s/.test(s) ? `"${s}"` : s)).join(" OR ");
 
@@ -60,6 +61,29 @@ export function ctxWords(p) {
   return [...(p.sector_keywords || []), p.industry || ""].join(" ").toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4);
 }
 
+// Words that tie a headline to the reader's line of work. Broad words ("test", "drug", "plant") are left out:
+// they match too much that isn't about the industry.
+const BROAD = new Set(["test", "mining", "minerals", "environmental", "manufacturing", "api", "drug", "trial", "ai", "cloud", "deal", "contract", "digital", "plant", "capacity", "ev", "supply chain", "automation", "factory", "clinical", "pharma", "pharmaceutical", "services", "india"]);
+export function industryWords(p) {
+  return fieldWords(p).filter(w => w.length >= 3 && !BROAD.has(w));
+}
+export function fieldHit(title, words) {
+  const t = String(title || "").toLowerCase();
+  return words.find(w => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(t)) || null;
+}
+// Search phrases for a field: the reader's own words, plus the terms the trade press uses.
+const FIELD_QUERIES = [
+  [/test|lab|inspect|certif|analyt|tic\b/, ['"testing, inspection and certification"', '"testing laboratory" OR "testing lab"', '"contract research organisation" OR "contract research organization" OR CRO', 'accreditation laboratory OR ISO 17025', '"food safety testing" OR "pharmaceutical testing" OR "environmental testing"']],
+  [/pharma|bio|drug|life science/, ['CDMO OR CRO pharma', '"drug regulator" OR USFDA OR CDSCO OR EMA']]
+];
+export function industryQueries(p) {
+  const base = [p.industry, ...(p.sector_keywords || [])].join(" ").toLowerCase();
+  const own = [p.industry, ...(p.sector_keywords || []).slice(0, 3)].filter(Boolean).map(x => `"${x}"`);
+  const extra = FIELD_QUERIES.filter(([re]) => re.test(base)).flatMap(([, q]) => q);
+  const seen = new Set();
+  return [...own, ...extra].filter(q => { const k = q.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+}
+
 // Each search: { q, days, label, person? }
 export function searches(id, p) {
   if (/^(region-|deals$|expansion$|talent$)/.test(id)) return toolSearches(id, p);
@@ -71,20 +95,23 @@ export function searches(id, p) {
     case "rivals":
       return []; // Rivals are searched by Competitor Watch.
     case "people": {
-      const people = (p.people || []).slice(0, 10).map(person).filter(x => x.name)
+      const people = (p.people || []).slice(0, 24).map(person).filter(x => x.name)
         .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name, must: "person", name: x.name, org: x.org, ...guard(p) }));
       return [...people,
         { q: `${i} appointed`, days: 14, label: "Leadership changes in your industry", must: "lead" },
         { q: `${i} CEO OR "managing director" OR chairman`, days: 14, label: "Leadership changes in your industry", must: "lead" }];
     }
-    case "industry":
+    case "industry": {
+      // Global by default: the reader's rivals and customers are worldwide. One search is kept local.
+      const words = industryWords(p), g = { ...guard(p), field: words };
+      const qs = industryQueries(p), any = `(${qs.slice(0, 4).join(" OR ")})`;
       return [
-        { q: `${ind} ${country}`, days: 3, label: "Sector news", must: "topic", ...guard(p) },
-        ...(p.sector_keywords.length ? [{ q: `${or(p.sector_keywords.slice(0, 4))} ${country}`, days: 4, label: "Your segments", must: "topic", ...guard(p) }] : []),
-        { q: `${i} acquires`, days: 14, label: "Deals & funding", must: "deal" },
-        { q: `${i} stake OR merger`, days: 14, label: "Deals & funding", must: "deal" },
-        { q: `${i} raises funding OR IPO`, days: 14, label: "Deals & funding", must: "fund" },
-        { q: `${ind} regulation OR compliance OR guidelines OR standards ${country}`, days: 14, label: "Rules & regulation", must: "topic", ...guard(p) }];
+        ...qs.slice(0, 5).map(q => ({ q, days: 5, label: "Sector news", must: "field", ...g })),
+        { q: `(${or([ind, ...(p.sector_keywords || []).slice(0, 2)])}) ${country}`, days: 5, label: `In ${country}`, must: "field", ...g },
+        { q: `${any} (acquires OR acquisition OR merger)`, days: 21, label: "Deals & funding", must: "deal", ...g },
+        { q: `${any} (raises OR funding OR IPO OR stake)`, days: 21, label: "Deals & funding", must: "fund", ...g },
+        { q: `${any} (regulation OR regulator OR guidelines OR standards OR accreditation)`, days: 14, label: "Rules & regulation", must: "field", ...g }];
+    }
     case "economy":
       return [{ q: `RBI OR "Indian economy" OR GST OR SEBI OR "Union Budget"`, days: 2, label: `${country} economy & policy` },
         { q: `India government policy business`, days: 2, label: "Government" },
@@ -217,6 +244,9 @@ export function keep(must, title, name, ctx, g = {}) {
   // The reader's own list of look-alike meanings ("motor neurone disease") always wins.
   if ((g.clash || []).some(c => lt.includes(c))) return false;
   if (must === "lead") return LEAD.test(t);
+  // Industry stories must name something in the reader's field, not just match a loose search.
+  if (g.field && g.field.length && !fieldHit(t, g.field)) return false;
+  if (must === "field") return !offTopic(t, g.allow);
   if (must === "deal") return DEAL.test(t);
   if (must === "fund") return FUND.test(t);
   if (must === "talent") return TALENT.test(t);

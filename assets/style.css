@@ -400,3 +400,62 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
   letter-spacing:0;text-transform:none;color:var(--ink2);background:color-mix(in srgb,var(--ink) 6%,transparent);
   box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--ink) 14%,transparent)}
 .story h4 strong{font-weight:700}
+
+/* ---------- Stock sheet: scrubbable chart and stat tiles ---------- */
+.stk-head h3{margin:0}
+.stk-seg{display:flex;width:100%;margin-top:14px}
+.stk-seg button{flex:1;padding-left:0;padding-right:0}
+.stk-top{margin-top:18px;gap:10px;align-items:baseline}
+.stk-top .px{font:700 34px/1 var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stk-chg{font:600 16px var(--sans);font-variant-numeric:tabular-nums}
+.stk-when{margin-top:4px;min-height:1.3em}
+.stk-wrap{position:relative;margin-top:8px;padding-top:28px}
+.stk-chart{display:block;width:100%;height:200px;margin:0;border:0;touch-action:none;cursor:crosshair}
+.stk-base{stroke:var(--rule2);stroke-width:1;stroke-dasharray:3 4}
+.stk-x{stroke:var(--ink2);stroke-width:1;opacity:.5}
+.stk-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 3px var(--paper),0 2px 6px rgba(0,0,0,.25);pointer-events:none}
+.stk-tip{position:absolute;top:0;transform:translateX(-50%);padding:4px 10px;border-radius:999px;white-space:nowrap;pointer-events:none;
+  background:var(--glass-strong);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-hi),0 6px 18px -6px var(--glass-shade);font:500 12px/1.3 var(--sans);text-align:center}
+.stk-tip b{display:block;font:700 14px var(--sans);font-variant-numeric:tabular-nums}
+.stk-tip span{color:var(--mute)}
+.stk-axis{display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px solid var(--rule)}
+.stk-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.st{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--ink) 4%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--ink) 10%,transparent)}
+.st.wide{grid-column:1/-1}
+.st-l{font:600 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.st b{font:700 19px var(--sans);font-variant-numeric:tabular-nums}
+.st .meta{font-size:12.5px}
+.rbar{position:relative;height:6px;margin:10px 0 6px;border-radius:999px;background:linear-gradient(90deg,var(--down),color-mix(in srgb,var(--ink) 18%,transparent) 50%,var(--up));opacity:.85}
+.rbar i{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--card);box-shadow:0 0 0 2px var(--ink),0 2px 5px rgba(0,0,0,.2)}
+.rbar-l{display:flex;justify-content:space-between;font:600 13.5px var(--sans);font-variant-numeric:tabular-nums}
+.stk-note{margin-top:14px}
+
+/* ---------- Rates: a plain-words line per bank ---------- */
+.rate-sum{margin:8px 0 2px;font-size:15px;line-height:1.45}
+.rate-sum .tag{margin-right:6px;vertical-align:1px}
+.tag.t-up{color:var(--down);background:color-mix(in srgb,var(--down) 12%,transparent);box-shadow:none}
+.tag.t-down{color:var(--up);background:color-mix(in srgb,var(--up) 12%,transparent);box-shadow:none}
+.tag.t-flat{color:var(--ink2)}
+
+/* ---------- World map: market tiles and headlines ---------- */
+.mk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.mk{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:16px;cursor:pointer;min-width:0;
+  background:color-mix(in srgb,var(--ink) 4%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--ink) 10%,transparent);transition:transform .2s var(--ease)}
+.mk:active{transform:scale(.97)}
+.mk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mk-n{font:500 12px var(--sans);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-p{font:700 17px var(--sans);font-variant-numeric:tabular-nums}
+.mk-c{font-size:12.5px}
+@media(max-width:380px){.mk-p{font-size:15px}}
+.sub-h{margin:22px 0 0;font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+
+/* ---------- Key people ---------- */
+.kp{list-style:none;margin:10px 0 0;padding:0}
+.kp li{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--rule)}
+.kp li:first-child{border-top:0}
+.kp b{display:block;font:600 16px/1.25 var(--serif)}
+.kp span:not(.tag){display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.kp-add{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;font:600 13px var(--sans);color:var(--paper);background:var(--ink);transition:transform .2s var(--ease)}
+.kp-add:active{transform:scale(.95)}
+@media(max-width:400px){.kp li{grid-template-columns:1fr auto}.kp li .tag{display:none}}

@@ -1,0 +1,33 @@
+{
+ "updated": "2026-12-10",
+ "note": "Current leaders checked against company and government sources, Dec 2026.",
+ "companies": {
+  "als": [["Malcolm Deane", "ALS", "CEO and Managing Director"]],
+  "eurofins": [["Gilles Martin", "Eurofins", "CEO"]],
+  "sgs": [["Géraldine Picaud", "SGS", "CEO"]],
+  "intertek": [["André Lacroix", "Intertek", "CEO"]],
+  "bureau veritas": [["Hinda Gharbi", "Bureau Veritas", "CEO"]],
+  "tüv süd": [["Patrick Vollmer", "TÜV SÜD", "CEO"], ["Ishan Palit", "TÜV SÜD", "COO, founded TÜV SÜD India"]],
+  "tuv sud": [["Patrick Vollmer", "TÜV SÜD", "CEO"], ["Ishan Palit", "TÜV SÜD", "COO, founded TÜV SÜD India"]],
+  "charles river": [["Birgit Girshick", "Charles River", "CEO"]],
+  "labcorp": [["Adam Schechter", "Labcorp", "Chairman and CEO"]],
+  "thermo fisher": [["Marc Casper", "Thermo Fisher", "Chairman and CEO"]],
+  "wuxi apptec": [["Ge Li", "WuXi AppTec", "Chairman and CEO"], ["Minzhang Chen", "WuXi AppTec", "Co-CEO"]],
+  "vimta": [["Harita Vasireddi", "Vimta Labs", "Managing Director"]],
+  "tentamus": [["Christian Rebhan", "Tentamus", "CEO"]],
+  "element": [["Jo Wetz", "Element", "Group CEO"]],
+  "curia": [["Philip Macnabb", "Curia", "CEO"]],
+  "catalent": [["Alessandro Maselli", "Catalent", "CEO"]],
+  "nelson labs": [["Alton Shader", "Sotera Health", "CEO, parent of Nelson Labs"]]
+ },
+ "fields": [
+  { "match": "test|lab|inspect|certif|analyt|tic\\b", "people": [
+    ["Hinda Gharbi", "Bureau Veritas", "CEO, largest listed TIC peer"],
+    ["Sandip Shah", "NABL", "Chairperson, India's lab accreditation board"]] },
+  { "match": "test|lab|pharma|bio|drug|clinical|cro|life science", "people": [
+    ["Rajeev Singh Raghuvanshi", "CDSCO", "Drugs Controller General of India"],
+    ["Sara Brenner", "US FDA", "Acting Commissioner"]] },
+  { "match": "food|test|lab|agri", "people": [
+    ["Rajit Punhani", "FSSAI", "CEO, India's food safety regulator"]] }
+ ]
+}

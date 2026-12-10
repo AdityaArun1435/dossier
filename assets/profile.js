@@ -44,7 +44,7 @@ const list = v => Array.isArray(v) ? v.map(x => String(x).trim()).filter(Boolean
 export function parsePeople(text) {
   const s = String(text || "");
   const m = s.match(/PEOPLE:\s*(.+)/i);
-  return list((m ? m[1] : s).replace(/[*_`]/g, "")).map(x => x.replace(/^[-\d.\s]+/, "").trim()).filter(x => x.length > 2 && x.length < 90).slice(0, 10);
+  return list((m ? m[1] : s).replace(/[*_`]/g, "")).map(x => x.replace(/^[-\d.\s]+/, "").trim()).filter(x => x.length > 2 && x.length < 90).slice(0, 24);
 }
 
 export function normalise(raw) {
@@ -53,7 +53,7 @@ export function normalise(raw) {
     const v = raw ? raw[k] : undefined;
     p[k] = type === "list" ? list(v) : type === "watch" ? parseWatch(Array.isArray(v) ? v.map(x => typeof x === "string" ? x : watchText([x])).join("\n") : v) : String(v ?? "").trim().slice(0, 160);
   }
-  p.people = p.people.slice(0, 10);
+  p.people = p.people.slice(0, 24);
   p.company_ticker = /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(p.company_ticker) ? p.company_ticker.toUpperCase() : "";
   p.stock_tickers = p.stock_tickers.filter(t => /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(t)).slice(0, 8);
   if (!p.country) p.country = "India";

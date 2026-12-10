@@ -2,24 +2,35 @@
 // Latest quarterly results from Yahoo Finance's public fundamentals timeseries (no key).
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36";
 const OK = /^[\^A-Za-z0-9.=\-&]{1,24}$/;
-const TYPES = ["quarterlyTotalRevenue", "quarterlyOperatingRevenue", "quarterlyEBITDA", "quarterlyNormalizedEBITDA", "quarterlyEBIT",
-  "quarterlyOperatingIncome", "quarterlyNetIncome", "quarterlyGrossProfit", "quarterlyNetIncomeCommonStockholders"];
+// Many non-US companies (ALS, SGS, Eurofins, Intertek) report half-yearly, so Yahoo has no quarters for them.
+// We ask for quarters and full years, and fall back to the latest full year.
+const BASE = ["TotalRevenue", "OperatingRevenue", "EBITDA", "NormalizedEBITDA", "EBIT", "OperatingIncome", "NetIncome", "GrossProfit", "NetIncomeCommonStockholders"];
+const TYPES = [...BASE.map(b => "quarterly" + b), ...BASE.map(b => "annual" + b)];
 
 export function shapeFund(sym, json) {
   const rows = (json && json.timeseries && json.timeseries.result) || [];
-  const out = { symbol: sym, quarters: {} };
+  const out = { symbol: sym };
+  const per = { quarterly: {}, annual: {} };
   for (const r of rows) {
-    const type = (r.meta && r.meta.type && r.meta.type[0]) || Object.keys(r).find(k => k.startsWith("quarterly"));
+    const type = (r.meta && r.meta.type && r.meta.type[0]) || Object.keys(r).find(k => /^(quarterly|annual)/.test(k));
+    if (!type) continue;
+    const kind = type.startsWith("annual") ? "annual" : "quarterly";
     const vals = (r[type] || []).filter(Boolean);
     for (const v of vals) {
       const d = v.asOfDate; if (!d || !v.reportedValue) continue;
-      (out.quarters[d] = out.quarters[d] || {})[type.replace("quarterly", "").replace(/^./, c => c.toLowerCase())] = v.reportedValue.raw;
+      (per[kind][d] = per[kind][d] || {})[type.replace(/^(quarterly|annual)/, "").replace(/^./, c => c.toLowerCase())] = v.reportedValue.raw;
       out.currency = v.currencyCode || out.currency;
     }
   }
-  const dates = Object.keys(out.quarters).sort().reverse();
+  // Quarters if there are any recent ones (within ~8 months), else full years.
+  const qd = Object.keys(per.quarterly).sort().reverse();
+  const recentQ = qd.length && (Date.now() - Date.parse(qd[0])) / 864e5 < 240;
+  const kind = recentQ ? "quarterly" : "annual";
+  out.period = kind === "quarterly" ? "quarter" : "year";
+  const book = per[kind];
+  const dates = Object.keys(book).sort().reverse();
   out.history = dates.slice(0, 5).map(d => {
-    const q = out.quarters[d];
+    const q = book[d];
     return {
       date: d,
       revenue: q.totalRevenue ?? q.operatingRevenue ?? null,
@@ -30,14 +41,13 @@ export function shapeFund(sym, json) {
       grossProfit: q.grossProfit ?? null
     };
   });
-  delete out.quarters;
   if (!out.history.length) out.error = "no data";
   return out;
 }
 
 async function one(sym) {
   const now = Math.floor(Date.now() / 1000);
-  const url = `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(sym)}?type=${TYPES.join(",")}&period1=${now - 86400 * 600}&period2=${now}`;
+  const url = `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(sym)}?type=${TYPES.join(",")}&period1=${now - 86400 * 1900}&period2=${now}`;
   const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 9000);
   try {
     const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: ctrl.signal });

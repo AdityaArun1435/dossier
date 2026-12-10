@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseRss, googleNewsUrl, cleanQuery, decode } from "../lib/rss.js";
-import { shape } from "../api/quotes.js";
+import { shape, shapeHistory } from "../api/quotes.js";
 import { parseCard, normalise, missing, SAMPLE, setupPrompt, summary } from "../assets/profile.js";
 import { target, PROVIDERS, MAX_URL } from "../assets/providers.js";
 import { searches, DESKS } from "../assets/desks.js";
@@ -299,7 +299,7 @@ test("watch: junk dropped, relevance tied to the reader's field, clean titles", 
   assert.equal(WT.classify("Thermo Fisher CEO says tariffs bite"), "other");
   assert.equal(WT.cleanTitle("Intertek (LSE:ITRK) Trades Near EQT Offer - Simply Wall St"), "Intertek Trades Near EQT Offer");
 });
-import { shapeHistory } from "../api/quotes.js";
+
 test("stock detail: period high and low with dates, change over the range", () => {
   const j = { chart: { result: [{ meta: { regularMarketPrice: 110, currency: "EUR", longName: "Eurofins", fiftyTwoWeekHigh: 120, fiftyTwoWeekLow: 80 },
     timestamp: [1, 2, 3], indicators: { quote: [{ close: [100, 90, 110], high: [101, 95, 112], low: [99, 85, 108] }] } }] } };
@@ -307,4 +307,32 @@ test("stock detail: period high and low with dates, change over the range", () =
   assert.equal(d.high.v, 112); assert.equal(d.high.t, 3000);
   assert.equal(d.low.v, 85); assert.equal(d.low.t, 2000);
   assert.ok(Math.abs(d.change - 10) < 1e-9); assert.equal(d.yearHigh, 120); assert.equal(d.points.length, 3);
+});
+
+import { searches as S2, keep as K2, industryWords } from "../assets/desks.js";
+
+test("industry desk: only headlines about the field, worldwide", () => {
+  const p = { industry: "Testing, inspection and certification", sector_keywords: ["laboratory testing"], company: "ALS", country: "India", regions: [], people: [] };
+  const ss = S2("industry", p);
+  assert.ok(ss.some(s => !/India/.test(s.q)), "has global searches");
+  assert.ok(ss.some(s => /India/.test(s.q)), "keeps one local search");
+  const g = { field: industryWords(p), allow: {} };
+  assert.equal(K2("field", "RBI hikes repo rate by 50 bp", "", [], g), false);
+  assert.equal(K2("field", "Nuclear test sparks tension", "", [], g), false);
+  assert.equal(K2("field", "Eurofins opens new lab in Bengaluru", "", [], g), true);
+  assert.equal(K2("deal", "SGS to acquire Deibel Laboratories", "", [], g), true);
+  assert.equal(K2("deal", "Reliance to acquire stake in telecom firm", "", [], g), false);
+});
+test("fundamentals: falls back to full years for half-yearly reporters", () => {
+  const j = { timeseries: { result: [
+    { meta: { type: ["annualTotalRevenue"] }, annualTotalRevenue: [{ asOfDate: "2025-03-31", currencyCode: "AUD", reportedValue: { raw: 3000 } }, { asOfDate: "2026-03-31", currencyCode: "AUD", reportedValue: { raw: 3320 } }] },
+    { meta: { type: ["annualNetIncome"] }, annualNetIncome: [{ asOfDate: "2026-03-31", reportedValue: { raw: 318 } }] } ] } };
+  const f = shapeFund("ALQ.AX", j);
+  assert.equal(f.period, "year"); assert.equal(f.history[0].revenue, 3320); assert.equal(f.history[0].netIncome, 318); assert.equal(f.history.length, 2);
+});
+test("stock history: one day is measured from yesterday's close", () => {
+  const j = { chart: { result: [{ meta: { regularMarketPrice: 105, chartPreviousClose: 100, currency: "INR" }, timestamp: [1, 2, 3], indicators: { quote: [{ close: [101, 103, 105] }] } }] } };
+  const d = shapeHistory("X", "1d", j);
+  assert.equal(d.base, 100); assert.equal(Math.round(d.change), 5);
+  assert.equal(Math.round(shapeHistory("X", "1mo", j).change), 4);
 });
