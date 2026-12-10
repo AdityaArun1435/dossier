@@ -83,7 +83,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v24:";
+const CACHE_V = "v25:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
