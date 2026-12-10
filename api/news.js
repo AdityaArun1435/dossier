@@ -31,7 +31,7 @@ export default async function handler(req, res) {
   const raw = [].concat(req.query.q || []);
   const qs = [...new Set(raw.map(cleanQuery).filter(Boolean))].slice(0, 8);
   if (!qs.length) return res.status(400).json({ error: "Add at least one q parameter" });
-  const days = Math.min(Math.max(parseInt(req.query.days, 10) || 1, 1), 30);
+  const days = Math.min(Math.max(parseInt(req.query.days, 10) || 1, 1), 90);
   const n = Math.min(Math.max(parseInt(req.query.n, 10) || 8, 1), 20);
   const all = req.query.all === "1";
   const own = String(req.query.own || "").toLowerCase().split(",").map(w => w.replace(/[^a-z0-9]/g, "")).filter(w => w.length >= 3).slice(0, 12);

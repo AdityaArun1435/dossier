@@ -23,9 +23,11 @@ export function person(entry) {
 }
 
 // Short or acronym names ("SGS", "ABB", "L&T") match unrelated stories, so they get industry context.
+// Company names that are also ordinary words ("Element", "Curia", "Pace") need the same care as acronyms.
+const COMMON = new Set(["element", "curia", "pace", "apex", "summit", "vertex", "matrix", "unity", "alpha", "focus", "prime", "nova", "core", "atlas", "eagle", "pioneer", "phoenix", "orbit", "spark", "sterling"]);
 export function ambiguous(name) {
   const n = String(name || "").replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india)\b\.?/gi, "").trim();
-  return !/\s/.test(n) && (n.length <= 5 || /^[A-Z&.]+$/.test(n));
+  return !/\s/.test(n) && (n.length <= 5 || /^[A-Z&.]+$/.test(n) || COMMON.has(n.toLowerCase()));
 }
 function context(p) {
   const k = (p.sector_keywords && p.sector_keywords[0]) || p.industry || "";
@@ -73,7 +75,7 @@ export function fieldHit(title, words) {
 }
 // Search phrases for a field: the reader's own words, plus the terms the trade press uses.
 const FIELD_QUERIES = [
-  [/test|lab|inspect|certif|analyt|tic\b/, ['"testing, inspection and certification"', '"testing laboratory" OR "testing lab"', '"contract research organisation" OR "contract research organization" OR CRO', 'accreditation laboratory OR ISO 17025', '"food safety testing" OR "pharmaceutical testing" OR "environmental testing"']],
+  [/test|lab|inspect|certif|analyt|tic\b/, ['"testing, inspection and certification"', '"inspection and certification" OR "TIC industry" OR "testing and certification"', '"testing laboratory" OR "testing lab"', '"contract research organisation" OR "contract research organization" OR "contract research"', 'accreditation laboratory OR ISO 17025', '"food safety testing" OR "pharmaceutical testing" OR "environmental testing"']],
   [/pharma|bio|drug|life science/, ['CDMO OR CRO pharma', '"drug regulator" OR USFDA OR CDSCO OR EMA']]
 ];
 export function industryQueries(p) {
@@ -106,8 +108,8 @@ export function searches(id, p) {
       const words = industryWords(p), g = { ...guard(p), field: words };
       const qs = industryQueries(p), any = `(${qs.slice(0, 4).join(" OR ")})`;
       return [
-        ...qs.slice(0, 5).map(q => ({ q, days: 5, label: "Sector news", must: "field", ...g })),
-        { q: `(${or([ind, ...(p.sector_keywords || []).slice(0, 2)])}) ${country}`, days: 5, label: `In ${country}`, must: "field", ...g },
+        ...qs.slice(0, 6).map(q => ({ q, days: 10, label: "Sector news", must: "field", ...g })),
+        { q: `(${or([ind, ...(p.sector_keywords || []).slice(0, 2)])}) ${country}`, days: 10, label: `In ${country}`, must: "field", ...g },
         { q: `${any} (acquires OR acquisition OR merger)`, days: 21, label: "Deals & funding", must: "deal", ...g },
         { q: `${any} (raises OR funding OR IPO OR stake)`, days: 21, label: "Deals & funding", must: "fund", ...g },
         { q: `${any} (regulation OR regulator OR guidelines OR standards OR accreditation)`, days: 14, label: "Rules & regulation", must: "field", ...g }];

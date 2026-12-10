@@ -83,7 +83,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v23:";
+const CACHE_V = "v24:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -133,6 +133,18 @@ async function fetchDesk(id, force) {
       ss.forEach(s => groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: [], error: "offline" }));
     }
   });
+  // People with nothing in the window: look back 90 days for their latest news.
+  const quietP = groups.filter(g => g.person && !g.items.length && !g.error).map(g => list[g.order]).filter(Boolean);
+  for (let i = 0; i < quietP.length; i += 8) {
+    const ss = quietP.slice(i, i + 8);
+    try {
+      const data = await newsJSON(`/api/news?${ss.map(x => `q=${encodeURIComponent(x.q)}`).join("&")}&days=90&n=20&own=${encodeURIComponent(own)}`);
+      ss.forEach(x => {
+        const r = (data.results || []).find(y => y.q === x.q.replace(/\s+/g, " ").trim()), gr = groups.find(g => g.order === list.indexOf(x));
+        if (gr && r) gr.items = r.items.filter(it => keep(x.must, it.title, x.name, x.ctx, x)).slice(0, 4).map(it => ({ ...it, desk: id, label: x.label }));
+      });
+    } catch {}
+  }
   groups.sort((a, b) => a.order - b.order);
   // Searches that share a label become one section, newest first.
   for (let i = groups.length - 1; i > 0; i--) {
@@ -828,10 +840,10 @@ async function fillRates() {
         <p class="src"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p>
         <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></div>`).join("");
     const qs = banks.map(b => `q=${encodeURIComponent(b.news)}`).join("&");
-    newsJSON(`/api/news?${qs}&days=10&n=2`).then(d => banks.forEach(b => {
+    newsJSON(`/api/news?${qs}&days=30&n=2`).then(d => banks.forEach(b => {
       const el = $(`lat-${b.id}`); if (!el) return;
       const r = (d.results || []).find(x => x.q === b.news); const it = r && r.items[0];
-      el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline in the last 10 days.</span>`;
+      el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline in the last 30 days.</span>`;
     })).catch(() => {});
   } catch { box.innerHTML = `<p class="empty">Couldn't load the rates board.</p>`; }
   const ys = $("yieldStrip");
@@ -1207,23 +1219,27 @@ async function fetchWatch(force) {
   if (!force && hit && Date.now() - hit.at < WATCH_TTL && !(hit.failed || []).length && hit.items.length) return (memo[k] = hit);
   const g = guard(profile);
   const own = [...W.ownWords(list), ownWord(profile.company)].filter(Boolean).join(",");
-  const jobs = list.flatMap((c, ci) => W.watchSearches(c, profile).map(q => ({ q, ci })));
-  const batches = [];
-  for (let i = 0; i < jobs.length; i += 8) batches.push(jobs.slice(i, i + 8));
-  const items = [], failed = new Set();
-  await Promise.all(batches.map(async b => {
-    try {
-      const url = `/api/news?${b.map(j => `q=${encodeURIComponent(j.q)}`).join("&")}&days=${watchDays}&n=20&own=${encodeURIComponent(own)}`;
-      let data = await newsJSON(url);
-      if ((data.results || []).some(r => r.error)) { await new Promise(r => setTimeout(r, 900)); data = await newsJSON(url).catch(() => data); }
-      b.forEach(j => {
-        const r = (data.results || []).find(x => x.q === j.q.replace(/\s+/g, " ").trim());
-        (r ? r.items : []).forEach(it => { if (W.belongs(it.title, list[j.ci], g)) items.push({ ...it, ci: j.ci }); });
-      });
-    } catch { b.forEach(j => failed.add(j.ci)); }
-  }));
-  const seen = new Set(hiddenSet), out = [], field = W.fieldWords(profile);
-  items.sort((a, b) => (b.time || 0) - (a.time || 0)).forEach(it => {
+  const failed = new Set(), field = W.fieldWords(profile);
+  // Run the searches for some rivals over a window, keep what belongs to them and matters to the reader.
+  const gather = async (cis, days) => {
+    const jobs = cis.flatMap(ci => W.watchSearches(list[ci], profile).map(q => ({ q, ci })));
+    const batches = [], items = [];
+    for (let i = 0; i < jobs.length; i += 8) batches.push(jobs.slice(i, i + 8));
+    await Promise.all(batches.map(async b => {
+      try {
+        const url = `/api/news?${b.map(j => `q=${encodeURIComponent(j.q)}`).join("&")}&days=${days}&n=20&own=${encodeURIComponent(own)}`;
+        let data = await newsJSON(url);
+        if ((data.results || []).some(r => r.error)) { await new Promise(r => setTimeout(r, 900)); data = await newsJSON(url).catch(() => data); }
+        b.forEach(j => {
+          const r = (data.results || []).find(x => x.q === j.q.replace(/\s+/g, " ").trim());
+          (r ? r.items : []).forEach(it => { if (W.belongs(it.title, list[j.ci], g)) items.push({ ...it, ci: j.ci }); });
+        });
+      } catch { b.forEach(j => failed.add(j.ci)); }
+    }));
+    return items;
+  };
+  const seen = new Set(hiddenSet), out = [];
+  const take = items => items.sort((a, b) => (b.time || 0) - (a.time || 0)).forEach(it => {
     const key = it.title.toLowerCase().slice(0, 70);
     if (seen.has(key)) return; seen.add(key);
     const c = list[it.ci], cat = W.classify(it.title), r = W.rate(it.title, cat, field, W.names(c));
@@ -1231,6 +1247,11 @@ async function fetchWatch(force) {
     if (r.score < 2) return;
     out.push({ ...it, company: W.names(c)[0], label: W.names(c)[0], cat, score: r.score, why: r.why });
   });
+  take(await gather(list.map((_, ci) => ci), watchDays));
+  // Rivals with nothing in the window: look back 90 days, so the reader still sees their latest news.
+  const quiet = list.map((_, ci) => ci).filter(ci => !failed.has(ci) && !out.some(x => x.ci === ci));
+  if (quiet.length && watchDays < 90) take(await gather(quiet, 90));
+  out.sort((a, b) => (b.time || 0) - (a.time || 0));
   const res = { at: Date.now(), items: out, failed: [...failed] };
   if (!failed.size) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
   return res;

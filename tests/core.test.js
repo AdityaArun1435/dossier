@@ -17,7 +17,7 @@ test("rss: parses, strips source suffix, dedupes, drops non-https, sorts newest 
   assert.ok(items.every(i => i.link.startsWith("https://")));
 });
 test("rss: url and query hygiene", () => {
-  assert.match(googleNewsUrl("TCS", 99), /when%3A30d/);
+  assert.match(googleNewsUrl("TCS", 99), /when%3A90d/);
   assert.equal(cleanQuery("a\u0000  b"), "a b");
   assert.equal(cleanQuery("x".repeat(500)).length, 300);
   assert.equal(decode("<b>A</b> &amp; B &#39;c&#x27;"), "A & B 'c'");
@@ -335,4 +335,17 @@ test("stock history: one day is measured from yesterday's close", () => {
   const d = shapeHistory("X", "1d", j);
   assert.equal(d.base, 100); assert.equal(Math.round(d.change), 5);
   assert.equal(Math.round(shapeHistory("X", "1mo", j).change), 4);
+});
+
+import { trust as T2 } from "../lib/trusted.js";
+import { ambiguous as AMB, industryQueries as IQ } from "../assets/desks.js";
+test("sources: trade press is trusted, random blogs are not", () => {
+  for (const u of ["https://www.fiercebiotech.com", "https://www.pharmtech.com", "https://www.biospace.com", "https://www.contractpharma.com", "https://www.foodsafetynews.com", "https://www.mining.com"]) assert.equal(T2(u), "trusted", u);
+  assert.equal(T2("https://www.wisevoter.com"), null);
+  assert.equal(T2("https://coinmarketcap.com"), null);
+});
+test("names: common-word companies need context; CRO search can't match crypto or sales chiefs", () => {
+  assert.ok(AMB("Element")); assert.ok(AMB("Curia")); assert.ok(!AMB("Eurofins"));
+  const qs = IQ({ industry: "Testing, inspection and certification", sector_keywords: [] }).join(" ");
+  assert.ok(!/OR CRO\b/.test(qs));
 });
