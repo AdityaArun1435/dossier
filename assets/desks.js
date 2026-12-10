@@ -3,14 +3,17 @@
 const or = arr => arr.filter(Boolean).map(s => (/\s/.test(s) ? `"${s}"` : s)).join(" OR ");
 
 export const DESKS = [
-  { id: "company", name: "My Company & Rivals", kicker: "Watchlist", blurb: "Your company and the competitors you track." },
-  { id: "moves", name: "Industry Moves", kicker: "People & Deals", blurb: "Appointments, exits, deals and the people who shape your field." },
-  { id: "industry", name: "My Industry", kicker: "Sector", blurb: "Trends, deals and rules shaping your sector." },
-  { id: "india", name: "India Desk", kicker: "Economy & Policy", blurb: "RBI, budget, tax and policy moves." },
-  { id: "world", name: "World Desk", kicker: "Geopolitics & Markets", blurb: "The global picture: rates, trade, conflict." },
-  { id: "tech", name: "Tech & AI Desk", kicker: "Technology", blurb: "What AI and tech shifts mean for your industry." },
-  { id: "city", name: "My City", kicker: "Local", blurb: "Business, infrastructure and events near you." }
+  { id: "rivals", name: "Rivals", kicker: "Competitor Watch", blurb: "Deals, leaders, launches, AI and share moves of the companies you compete with." },
+  { id: "people", name: "People & Moves", kicker: "Leadership", blurb: "The people you follow, and leadership changes across your industry." },
+  { id: "industry", name: "Your Industry", kicker: "Sector", blurb: "Sector news, deals and funding, and the rules that change your market." },
+  { id: "economy", name: "Economy & Markets", kicker: "Macro", blurb: "India's economy and policy, global rates, trade and geopolitics." },
+  { id: "tech", name: "Tech & AI", kicker: "Technology", blurb: "AI and technology shifts in your industry." },
+  { id: "city", name: "Your City", kicker: "Local", blurb: "Business, investment and infrastructure near you." }
 ];
+// Every story has one home. When two desks find the same story, the earlier desk here keeps it.
+export const PRIORITY = ["rivals", "people", "industry", "economy", "tech", "city"];
+// Desks from older versions, and where they live now.
+export const LEGACY = { company: "rivals", moves: "people", india: "economy", world: "economy" };
 
 // "Ravi Kumar (Acme Ltd)" -> { name: "Ravi Kumar", org: "Acme Ltd" }
 export function person(entry) {
@@ -60,44 +63,40 @@ export function ctxWords(p) {
 // Each search: { q, days, label, person? }
 export function searches(id, p) {
   if (/^(region-|deals$|expansion$|talent$)/.test(id)) return toolSearches(id, p);
+  id = LEGACY[id] || id;
   const ind = p.industry || "business";
   const country = p.country || "India";
+  const i = `"${ind}"`;
   switch (id) {
-    case "company":
-      return [
-        ...(p.company_full && p.company_full.toLowerCase() !== String(p.company).toLowerCase() ? [{ q: `"${p.company_full}"`, days: 30, label: p.company, must: "name", name: p.company, ...guard(p) }] : []),
-        ...[p.company, ...p.competitors.slice(0, 5)].filter(Boolean)
-          .flatMap(c => nameSearches(c, p).map(q => ({ q, days: 30, label: c, must: "name", name: c, ...guard(p) })))];
-    case "moves": {
+    case "rivals":
+      return []; // Rivals are searched by Competitor Watch.
+    case "people": {
       const people = (p.people || []).slice(0, 10).map(person).filter(x => x.name)
         .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name, must: "person", name: x.name, org: x.org, ...guard(p) }));
-      const firms = [p.company, ...p.competitors].filter(Boolean).slice(0, 5)
-        .map(c => ({ q: nameQuery(c, p), days: 14, label: "You and your rivals", must: "move", name: c, ...guard(p) }));
-      const i = `"${ind}"`;
-      return [...people, ...firms,
-        { q: `${i} appointed`, days: 7, label: "Leadership changes in your industry", must: "lead" },
-        { q: `${i} CEO`, days: 7, label: "Leadership changes in your industry", must: "lead" },
-        { q: `${i} acquires`, days: 7, label: "Acquisitions & mergers", must: "deal" },
-        { q: `${i} stake`, days: 7, label: "Acquisitions & mergers", must: "deal" },
-        { q: `${i} raises funding`, days: 7, label: "Funding & IPOs", must: "fund" },
-        { q: `${i} IPO`, days: 7, label: "Funding & IPOs", must: "fund" }];
+      return [...people,
+        { q: `${i} appointed`, days: 14, label: "Leadership changes in your industry", must: "lead" },
+        { q: `${i} CEO OR "managing director" OR chairman`, days: 14, label: "Leadership changes in your industry", must: "lead" }];
     }
     case "industry":
-      return [{ q: `${ind} ${country}`, days: 3, label: ind },
-        ...(p.sector_keywords.length ? [{ q: `${or(p.sector_keywords.slice(0, 4))} ${country}`, days: 3, label: "Sector" }] : []),
-        { q: `${ind} acquisition OR funding OR regulation`, days: 7, label: "Deals & rules" }].map(x => ({ ...x, must: "topic", ...guard(p) }));
-    case "india":
-      return [{ q: `RBI OR "Indian economy" OR GST OR SEBI OR "Union Budget"`, days: 2, label: "Economy & policy" },
-        { q: `India government policy business`, days: 2, label: "Government" }];
-    case "world":
-      return [{ q: `"Federal Reserve" OR "global economy" OR tariffs OR "oil prices"`, days: 2, label: "Global economy" },
+      return [
+        { q: `${ind} ${country}`, days: 3, label: "Sector news", must: "topic", ...guard(p) },
+        ...(p.sector_keywords.length ? [{ q: `${or(p.sector_keywords.slice(0, 4))} ${country}`, days: 4, label: "Your segments", must: "topic", ...guard(p) }] : []),
+        { q: `${i} acquires`, days: 14, label: "Deals & funding", must: "deal" },
+        { q: `${i} stake OR merger`, days: 14, label: "Deals & funding", must: "deal" },
+        { q: `${i} raises funding OR IPO`, days: 14, label: "Deals & funding", must: "fund" },
+        { q: `${ind} regulation OR compliance OR guidelines OR standards ${country}`, days: 14, label: "Rules & regulation", must: "topic", ...guard(p) }];
+    case "economy":
+      return [{ q: `RBI OR "Indian economy" OR GST OR SEBI OR "Union Budget"`, days: 2, label: `${country} economy & policy` },
+        { q: `India government policy business`, days: 2, label: "Government" },
+        { q: `"Federal Reserve" OR "global economy" OR tariffs OR "oil prices"`, days: 2, label: "Global economy" },
         { q: `geopolitics OR war OR sanctions OR summit`, days: 1, label: "Geopolitics" },
         ...p.regions.filter(r => !/^india$/i.test(r)).slice(0, 2).map(r => ({ q: `${r} economy business`, days: 3, label: r }))];
     case "tech":
       return [{ q: `"artificial intelligence" ${ind}`, days: 7, label: `AI in ${ind}` },
+        { q: `automation OR robotics OR digital ${ind}`, days: 7, label: "Automation & digital" },
         { q: `"generative AI" enterprise OR OpenAI OR Anthropic OR Google Gemini`, days: 3, label: "AI industry" }];
     case "city":
-      return [{ q: `${p.city} business OR investment OR infrastructure`, days: 4, label: p.city },
+      return [{ q: `${p.city} business OR investment OR infrastructure`, days: 4, label: `${p.city} business` },
         { q: `${p.city} metro OR airport OR port OR "industrial park"`, days: 7, label: "Infrastructure" }];
     default:
       return [];

@@ -356,3 +356,8 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .stk-kv{grid-template-columns:auto 1fr;gap:10px 16px;align-items:baseline}
 .stk-kv dd{font:600 15px var(--sans)}
 .stk-kv dd .meta{font-weight:400}
+
+/* Front page: one titled section per desk */
+.fsec{margin-top:6px}
+.fsec .section-title a{font:600 13px var(--sans);color:var(--accent);text-decoration:none}
+.fsec .stories .story:first-child h4{font-size:1.18em}

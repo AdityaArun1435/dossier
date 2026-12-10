@@ -1,23 +1,23 @@
 // The nine leadership lenses. Each decides what Dossier puts first and how the AI frames advice.
 
 export const ROLES = [
-  { id: "ceo", name: "CEO", full: "Chief Executive Officer", desks: ["company", "moves", "industry", "india", "world", "tech", "city"],
+  { id: "ceo", name: "CEO", full: "Chief Executive Officer", desks: ["rivals", "people", "industry", "economy", "tech", "city"],
     cares: "growth, competition, capital allocation, big bets and risks to the whole business" },
-  { id: "md", name: "MD", full: "Managing Director", desks: ["company", "india", "industry", "moves", "city", "world", "tech"],
+  { id: "md", name: "MD", full: "Managing Director", desks: ["rivals", "economy", "industry", "people", "city", "tech"],
     cares: "regional growth, operations, regulation, key accounts and people" },
-  { id: "chair", name: "Chairman", full: "Chairman of the Board", desks: ["world", "india", "company", "moves", "industry", "tech", "city"],
+  { id: "chair", name: "Chairman", full: "Chairman of the Board", desks: ["economy", "rivals", "people", "industry", "tech", "city"],
     cares: "governance, long-term strategy, systemic risk, CEO performance and shareholder value" },
-  { id: "founder", name: "Founder", full: "Founder", desks: ["moves", "tech", "industry", "company", "india", "world", "city"],
+  { id: "founder", name: "Founder", full: "Founder", desks: ["people", "tech", "industry", "rivals", "economy", "city"],
     cares: "funding climate, product bets, talent, competitive threats and exits" },
-  { id: "cfo", name: "CFO", full: "Chief Financial Officer", desks: ["india", "world", "company", "moves", "industry", "tech", "city"],
+  { id: "cfo", name: "CFO", full: "Chief Financial Officer", desks: ["economy", "rivals", "people", "industry", "tech", "city"],
     cares: "rates, currency, cost of capital, margins, cash, tax and deal valuations" },
-  { id: "cto", name: "CTO", full: "Chief Technology Officer", desks: ["tech", "industry", "company", "moves", "world", "india", "city"],
+  { id: "cto", name: "CTO", full: "Chief Technology Officer", desks: ["tech", "industry", "rivals", "people", "economy", "city"],
     cares: "AI and technology shifts, build vs buy, security, talent and platform bets" },
-  { id: "cro", name: "CRO", full: "Chief Revenue Officer", desks: ["company", "industry", "moves", "city", "india", "tech", "world"],
+  { id: "cro", name: "CRO", full: "Chief Revenue Officer", desks: ["rivals", "industry", "people", "city", "economy", "tech"],
     cares: "demand, pricing, key client moves, pipeline risk and competitor wins" },
-  { id: "cmo", name: "CMO", full: "Chief Marketing Officer", desks: ["industry", "tech", "company", "moves", "city", "india", "world"],
+  { id: "cmo", name: "CMO", full: "Chief Marketing Officer", desks: ["industry", "tech", "rivals", "people", "city", "economy"],
     cares: "brand, customers, media and ad spend, AI in marketing and competitor positioning" },
-  { id: "cbo", name: "CBO", full: "Chief Business Officer", desks: ["moves", "company", "industry", "india", "world", "city", "tech"],
+  { id: "cbo", name: "CBO", full: "Chief Business Officer", desks: ["people", "rivals", "industry", "economy", "city", "tech"],
     cares: "partnerships, M&A, new markets, expansions and GCC launches" }
 ];
 
@@ -46,6 +46,6 @@ export const role = id => ROLES.find(r => r.id === id) || ROLES[0];
 // Front page mix in the role's order: more stories from the desks that matter most.
 export function frontMix(id) {
   const order = role(id).desks;
-  const counts = [3, 3, 2, 2, 1, 1, 1];
+  const counts = [3, 3, 3, 2, 2, 2];
   return order.map((d, i) => [d, counts[i] || 1]);
 }

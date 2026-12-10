@@ -57,10 +57,14 @@ test("desks: every desk produces searches from a profile", () => {
   const p = normalise(SAMPLE);
   for (const d of DESKS) {
     const s = searches(d.id, p);
+    if (d.id === "rivals") { assert.equal(s.length, 0); continue; } // searched by Competitor Watch
     assert.ok(s.length > 0, d.id);
     s.forEach(x => { assert.ok(x.q && x.days && x.label, d.id); assert.ok(x.q.length < 300); });
   }
-  assert.equal(searches("company", p)[0].q, `"${p.company}"`);
+  assert.equal(DESKS.length, 6);
+  // Old desk names still work and point at the new desks.
+  assert.deepEqual(searches("india", p), searches("economy", p));
+  assert.ok(searches("industry", p).some(x => x.label === "Deals & funding"));
 });
 test("prompts: personalised, sourced, sized under URL limit for quick brief", () => {
   const p = normalise(SAMPLE);
@@ -83,10 +87,9 @@ test("people: parse AI list, keep commas inside brackets, build person searches"
   assert.deepEqual(parsePeople(reply), ["Radhika Gupta (Edelweiss AMC)", "Nikhil Kamath (Zerodha, True Beacon)", "Falguni Nayar (Nykaa)"]);
   assert.deepEqual(person("Nikhil Kamath (Zerodha, True Beacon)"), { name: "Nikhil Kamath", org: "Zerodha, True Beacon" });
   const p = normalise({ ...SAMPLE, people: "A B (X Ltd), C D" });
-  const s = searches("moves", p);
+  const s = searches("people", p);
   assert.equal(s[0].q, '"A B" X Ltd'); assert.equal(s[1].q, '"C D"'); assert.ok(s[0].person);
-  assert.ok(s.some(x => /acquires/.test(x.q)) && s.some(x => /appointed/.test(x.q)));
-  assert.ok(s.every(x => !/ OR /.test(x.q) || x.person), "moves searches avoid OR");
+  assert.ok(s.some(x => /appointed/.test(x.q)) && !s.some(x => /acquires/.test(x.q)), "deals live in the industry desk, not here");
   assert.ok(P.personBrief(p, "A B (X Ltd)").includes("LinkedIn"));
   assert.ok(P.keyPeople(p).includes("PEOPLE:"));
 });
@@ -124,7 +127,8 @@ test("roles: guess lens from LinkedIn titles", () => {
   assert.equal(guessRole("CTO"), "cto");
   assert.equal(guessRole("Something else"), "ceo");
   assert.equal(ROLES.length, 9);
-  assert.deepEqual(frontMix("cfo")[0], ["india", 3]);
+  assert.deepEqual(frontMix("cfo")[0], ["economy", 3]);
+  assert.deepEqual(frontMix("md").map(x => x[0]), ["rivals", "economy", "industry", "people", "city", "tech"]);
   assert.equal(normalise({ ...SAMPLE, lensRole: "cto" }).lensRole, "cto");
   assert.equal(normalise({ ...SAMPLE, lensRole: "bogus", role: "CFO" }).lensRole, "cfo");
   assert.ok(P.brief(normalise({ ...SAMPLE, role: "CFO" }), []).includes("Chief Financial Officer"));

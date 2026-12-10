@@ -1,7 +1,7 @@
 // Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
 import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials, parsePeople } from "./profile.js";
 import { PROVIDERS, target } from "./providers.js";
-import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf, guard } from "./desks.js";
+import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf, guard, PRIORITY, LEGACY } from "./desks.js";
 import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
 import * as LAB from "./lab.js";
@@ -120,6 +120,9 @@ async function fetchDesk(id, force) {
     if (j < i) { groups[j].items.push(...groups[i].items); groups[j].error = groups[j].error && groups[i].error; groups.splice(i, 1); }
   }
   groups.forEach(g => g.items.sort((x, y) => (y.time || 0) - (x.time || 0)));
+  // Within a desk, a story appears once, in the first section that found it.
+  const inDesk = new Set();
+  groups.forEach(g => { g.items = g.items.filter(it => { const k = hkey(it.title); if (inDesk.has(k)) return false; inDesk.add(k); return true; }); });
   // Remove the same story appearing under two searches.
   const seen = new Set(hiddenSet);
   groups.forEach(g => { g.items = g.items.filter(i => { const key = i.title.toLowerCase().slice(0, 70); if (seen.has(key)) return false; seen.add(key); return true; }); });
@@ -141,26 +144,49 @@ const deskItems = res => res.groups.flatMap(g => g.items);
 const forPrompt = items => items.map(i => ({ ...i, when: timeAgo(i.time) }));
 
 // Front page: take the freshest few from each desk, in a fixed editorial order.
-async function frontItems(force) {
-  const MIX = frontMix(profile.lensRole);
-  const all = await Promise.all(MIX.map(([id]) => fetchDesk(id, force).catch(() => ({ groups: [] }))));
-  const out = [], seen = new Set();
-  MIX.forEach(([id, n], i) => {
-    const desk = DESKS.find(d => d.id === id);
-    let picked = 0;
-    // Round-robin across a desk's searches so one company does not take every slot.
-    const lists = all[i].groups.map(g => [...g.items]);
-    while (picked < n && lists.some(l => l.length)) {
-      for (const l of lists) {
-        const it = l.shift(); if (!it) continue;
-        const key = it.title.toLowerCase().slice(0, 70);
-        if (seen.has(key)) continue;
-        seen.add(key); out.push({ ...it, deskName: desk.kicker }); picked++;
-        if (picked >= n) break;
-      }
+// The rivals list: Competitor Watch if set, otherwise the competitors from the profile.
+const watchList = () => (profile.watch || []).length ? profile.watch : (profile.competitors || []).map(name => ({ name, site: "", ticker: "" }));
+const deskTitle = id => ({ rivals: "Your rivals", people: "People & moves", industry: `Your industry`, economy: "Economy & markets", tech: "Tech & AI", city: profile.city || "Your city" })[id];
+const deskHref = id => id === "rivals" ? "#watch" : `#desk-${id}`;
+const rankRivals = items => [...items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0));
+
+// Stories already owned by a higher-priority desk, so each story lives in one place.
+async function claimedBefore(id, force) {
+  const higher = PRIORITY.slice(0, PRIORITY.indexOf(id));
+  const sets = await Promise.all(higher.map(h => h === "rivals"
+    ? (watchList().length ? fetchWatch(force).then(r => r.items).catch(() => []) : [])
+    : fetchDesk(h, force).then(deskItems).catch(() => [])));
+  return new Set(sets.flat().map(i => hkey(i.title)));
+}
+
+// Front page: a few stories from each desk, under its own heading, in the order the reader's role cares about.
+async function frontSections(force) {
+  const mix = frontMix(profile.lensRole).filter(([id]) => id !== "rivals" || watchList().length);
+  const data = {};
+  await Promise.all(mix.map(async ([id]) => {
+    data[id] = id === "rivals" ? await fetchWatch(force).then(r => rankRivals(r.items)).catch(() => [])
+      : await fetchDesk(id, force).then(r => r.groups.map(g => [...g.items])).catch(() => []);
+  }));
+  const seen = new Set(hiddenSet), picks = {};
+  // Claim in priority order so a story goes to its proper home, then show in the role's order.
+  PRIORITY.forEach(id => {
+    const entry = mix.find(m => m[0] === id); if (!entry) return;
+    const n = entry[1], out = [];
+    const take = it => { const k = hkey(it.title); if (seen.has(k)) return false; seen.add(k); out.push(it); return true; };
+    if (id === "rivals") {
+      // One story per rival first, so the section shows several companies.
+      const used = new Set();
+      for (const it of data[id]) { if (out.length >= n) break; if (!used.has(it.ci) && take(it)) used.add(it.ci); }
+      for (const it of data[id]) { if (out.length >= n) break; take(it); }
     }
+    else {
+      // Round-robin across the desk's sections so one search doesn't take every slot.
+      const lists = data[id] || [];
+      while (out.length < n && lists.some(l => l.length)) for (const l of lists) { const it = l.shift(); if (it) take({ ...it, deskName: it.label }); if (out.length >= n) break; }
+    }
+    picks[id] = out;
   });
-  return out;
+  return mix.map(([id]) => ({ id, title: deskTitle(id), items: picks[id] || [] }));
 }
 
 // ---------- AI hand-off ----------
@@ -303,9 +329,8 @@ PAGES.front = () => {
   </div>
   <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack">${tapeList().map(([, n]) => `<div class="tq"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("").repeat(2)}</div></div>
   <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap the tape to pause.</p>
-  <div id="frontNews">${skeleton(6)}</div>
-  ${(profile.watch || []).length ? `<div id="frontRivals"></div>` : ""}
-  <div class="section-title"><h3>Your desk</h3></div>
+  <div id="frontNews">${skeleton(8)}</div>
+  <div class="section-title"><h3>Tools</h3><a href="#desks">All desks →</a></div>
   <div class="actions">
     <a class="act" href="#prep"><span class="kicker">Meeting Prep</span><b>Brief me before a meeting</b><small>One page on any company or person.</small></a>
     <a class="act" href="#week"><span class="kicker">Week Ahead</span><b>What is coming up</b><small>Rate decisions, results, deadlines.</small></a>
@@ -319,48 +344,32 @@ PAGES.front = () => {
 async function fillFront(force) {
   const box = $("frontNews"); if (!box) return;
   fillTape(force);
-  fillFrontRivals(force);
-  let items;
-  try { items = await frontItems(force); } catch { items = []; }
+  let secs;
+  try { secs = await frontSections(force); } catch { secs = []; }
   if (!$("frontNews")) return;
-  frontCache = items;
-  if (!items.length) { box.innerHTML = `<p class="empty">Couldn't load headlines just now. Check your connection, then <button class="linkbtn" data-act="refresh">try again</button>.</p>`; return; }
-  const [lead, ...rest] = items;
-  const li = reg(lead);
-  box.innerHTML = `
-    <article class="lead-story">
-      <div class="tagline"><span class="kicker">${esc(lead.deskName)}</span><span class="meta">${esc(lead.source)} · ${esc(timeAgo(lead.time))}</span></div>
-      <h3 style="margin-top:6px"><a href="${esc(safeUrl(lead.link))}" target="_blank" rel="noopener">${esc(lead.title)}</a></h3>
-      <button class="why" data-act="story" data-i="${li}">What it means for me →</button>
-    </article>
-    <div class="section-title"><h3>Today's front page</h3><button data-act="refresh">Refresh</button></div>
-    <ul class="stories cols">${rest.map(it => storyLi(it, true)).join("")}</ul>
-    <p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} Ranked for the ${esc(role(profile.lensRole).full)} of ${esc(profile.company)}.</p>`;
+  frontCache = secs.flatMap(x => x.items);
+  if (!frontCache.length) { box.innerHTML = `<p class="empty">Couldn't load headlines just now. Check your connection, then <button class="linkbtn" data-act="refresh">try again</button>.</p>`; return; }
+  box.innerHTML = secs.map(sec => `
+    <section class="fsec" aria-labelledby="fs-${sec.id}">
+      <div class="section-title"><h3 id="fs-${sec.id}">${esc(sec.title)}</h3><a href="${deskHref(sec.id)}">See all →</a></div>
+      ${sec.items.length ? `<ul class="stories">${sec.items.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">Nothing new from verified sources today.</p>`}
+    </section>`).join("")
+    + `<p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} <button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
 let frontCache = [];
 // The industry brief: rivals' most relevant stories, the industry desk, and rival share moves.
 async function briefNow(btn) {
   const was = btn.textContent; btn.disabled = true; btn.textContent = "Gathering the latest…";
-  const hasWatch = (profile.watch || []).length;
+  const hasWatch = watchList().length;
   const [w, ind, moves] = await Promise.all([
     hasWatch ? fetchWatch().catch(() => null) : null,
     fetchDesk("industry").catch(() => null),
     hasWatch ? rivalMoves(30).catch(() => []) : []
   ]);
   btn.disabled = false; btn.textContent = was;
-  const rivalItems = w ? [...w.items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0)).slice(0, 12) : frontCache.filter(i => i.desk === "company" || i.desk === "moves");
+  const rivalItems = w ? [...w.items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0)).slice(0, 12) : frontCache.filter(i => i.desk === "people");
   const items = [...rivalItems, ...(ind ? deskItems(ind).slice(0, 6) : [])];
   launch(P.brief(profile, forPrompt(items), prefs.len, moves.filter(m => !m.own)), `Your ${P.LENGTHS[prefs.len].label.toLowerCase()} industry brief`);
-}
-// The three rival stories that matter most, so they're on the front page without a click.
-async function fillFrontRivals(force) {
-  const box = $("frontRivals"); if (!box) return;
-  let res; try { res = await fetchWatch(force); } catch { return; }
-  if (!$("frontRivals")) return;
-  watchData = res;
-  const top = [...res.items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0)).slice(0, 3);
-  box.innerHTML = `<div class="section-title"><h3>Your rivals</h3><a class="linkbtn" href="#watch">All ${(profile.watch || []).length} →</a></div>
-    ${top.length ? `<ul class="stories">${top.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">No verified news about your rivals in the last ${watchDays} days.</p>`}`;
 }
 // How much live data the page is built from right now.
 function liveStats() {
@@ -405,15 +414,14 @@ async function fillStrip(force) {
 
 PAGES.desks = () => `
   <div class="page-head"><div class="kicker">Desks</div><h2>Every corner of your world</h2>
-  <p class="lede">Each desk is searched fresh when you open it, tuned to your profile.</p></div>
+  <p class="lede">Six desks, searched fresh when you open them. Each story appears in one desk only.</p></div>
   <ul class="desklist">
-    ${[...DESKS].sort((x, y) => role(profile.lensRole).desks.indexOf(x.id) - role(profile.lensRole).desks.indexOf(y.id)).map(d => `<li><a href="#desk-${d.id}"><span class="kicker">${esc(d.kicker)}</span><b>${esc(d.name === "My City" ? `${profile.city}` : d.name)}</b><small>${esc(d.id === "company" ? `${profile.company} and ${profile.competitors.length || "your"} rivals` : d.blurb)}</small><i aria-hidden="true">→</i></a></li>`).join("")}
+    ${[...DESKS].sort((x, y) => role(profile.lensRole).desks.indexOf(x.id) - role(profile.lensRole).desks.indexOf(y.id)).map(d => `<li><a href="${deskHref(d.id)}"><span class="kicker">${esc(d.kicker)}</span><b>${esc(d.id === "city" ? profile.city || d.name : d.name)}</b><small>${esc(d.id === "rivals" ? `${watchList().length || "Your"} rivals: ${d.blurb.charAt(0).toLowerCase()}${d.blurb.slice(1)}` : d.blurb)}</small><i aria-hidden="true">→</i></a></li>`).join("")}
   </ul>
   <div class="section-title"><h3>Tools</h3></div>
   <ul class="desklist">${TOOLS.map(t => `<li><a href="#${t[0]}"><span class="kicker">${esc(t[1])}</span><b>${esc(t[2])}</b><small>${esc(t[3])}</small><i aria-hidden="true">→</i></a></li>`).join("")}</ul>${foot()}`;
 
 const TOOLS = [
-  ["watch", "Rivals", "Competitor Watch", "Your top 20 rivals: deals, leaders, launches, AI and share moves."],
   ["earnings", "Results", "Company Financials", "Revenue, EBITDA, margins and growth, latest quarter."],
   ["rates", "Central banks", "Rates Board", "Policy rates, last move and next meeting, from the banks themselves."],
   ["world", "Geography", "World Map", "Tap a region for its news, markets and a briefing."],
@@ -431,12 +439,10 @@ function deskPage(id) {
   if (!d) return PAGES.desks();
   return `
   <p class="meta"><a href="#desks" class="linkbtn">← All desks</a></p>
-  <div class="page-head"><div class="kicker">${esc(d.kicker)}</div><h2>${esc(id === "city" ? `${profile.city} Desk` : d.name)}</h2>
+  <div class="page-head"><div class="kicker">${esc(d.kicker)}</div><h2>${esc(id === "city" ? profile.city || d.name : d.name)}</h2>
   <p class="lede">${esc(d.blurb)}</p></div>
-  <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="desk" data-id="${id}">Brief me on this desk</button>
-  ${id === "company" ? `<button class="btn ghost" data-act="compare">Compare us</button>` : ""}</div>
-  ${id === "company" && profile.stock_tickers.length ? `<div id="deskQuotes" style="margin-top:18px"></div>` : ""}
-  ${id === "moves" ? peopleBlock() : ""}
+  <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="desk" data-id="${id}">Brief me on this desk</button></div>
+  ${id === "people" ? peopleBlock() : ""}
   <div id="deskNews">${skeleton(6)}</div>${foot()}`;
 }
 
@@ -455,10 +461,11 @@ function peopleBlock() {
 
 async function fillDesk(id, force) {
   const box = $("deskNews"); if (!box) return;
-  if ($("deskQuotes")) fillQuotes($("deskQuotes"), profile.stock_tickers.map(t => [t, t]), force, true);
-  let res;
-  try { res = await fetchDesk(id, force); } catch { res = { groups: [] }; }
+  let res, owned = new Set();
+  try { [res, owned] = await Promise.all([fetchDesk(id, force), claimedBefore(id).catch(() => new Set())]); } catch { res = { groups: [] }; }
   if (!$("deskNews")) return;
+  // Stories that belong to a higher desk are shown there, not repeated here.
+  res = { ...res, groups: res.groups.map(g => ({ ...g, items: g.items.filter(it => !owned.has(hkey(it.title))) })) };
   deskCache[id] = res;
   box.innerHTML = res.groups.map(g => `
     <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
@@ -911,14 +918,14 @@ async function fillReport() {
       return `<div class="section-title"><h3>Central banks</h3></div><dl class="kv">${ratesData.banks.map(b => `<div><dt>${esc(b.short)}</dt><dd class="num">${esc(b.rate)}</dd><dd class="meta">${esc(b.last)} · next ${esc(b.next)}</dd></div>`).join("")}</dl>`; };
     const desk = async (d, title, n) => { const r = await fetchDesk(d).catch(() => ({ groups: [] })); deskCache[d] = r; const it = deskItems(r).sort((a, b) => (b.time || 0) - (a.time || 0)); add(title, it.slice(0, n).map(i => `- ${i.title} (${i.source})`)); return headList(title, it, n); };
     if (id === "board") {
-      const front = frontCache.length ? frontCache : await frontItems().catch(() => []); frontCache = front;
+      const front = frontCache.length ? frontCache : await frontSections().then(x => x.flatMap(y => y.items)).catch(() => []); frontCache = front;
       add("What moved", front.slice(0, 8).map(i => `- ${i.title} (${i.source})`));
-      html = headList("What moved", front, 8) + markets() + await rates() + await desk("moves", "Leadership & deals", 5);
+      html = headList("What moved", front, 8) + markets() + await rates() + await desk("people", "Leadership moves", 5);
     } else if (id === "cfo") {
       ratesData = ratesData || await getJSON("/data/rates.json");
       const lab = LAB.run(labB, labS);
       add("Stress test", [`- ${labName}: EBITDA ${cr(lab.ebitdaNew - lab.ebitda)}, margin ${fmt(lab.margin, 1)}% → ${fmt(lab.marginNew, 1)}%`]);
-      html = await rates() + markets() + `<div class="section-title"><h3>Stress test: ${esc(labName)}</h3><a href="#lab">Change</a></div><p class="lede">EBITDA ${cr(lab.ebitdaNew - lab.ebitda)} a year; margin ${fmt(lab.margin, 1)}% → ${fmt(lab.marginNew, 1)}%.</p>` + await desk("india", "Economy & policy", 5);
+      html = await rates() + markets() + `<div class="section-title"><h3>Stress test: ${esc(labName)}</h3><a href="#lab">Change</a></div><p class="lede">EBITDA ${cr(lab.ebitdaNew - lab.ebitda)} a year; margin ${fmt(lab.margin, 1)}% → ${fmt(lab.marginNew, 1)}%.</p>` + await desk("economy", "Economy & policy", 5);
     } else if (id === "expansion") {
       costData = costData || await getJSON("/data/costs.json");
       add("Team cost index (US = 100)", costData.teamIndex.rows.map(r => `- ${r.c}: ${r.v}`));
@@ -927,7 +934,7 @@ async function fillReport() {
       const [res, f] = await Promise.all([fetchDesk("deals"), getFx()]); deskCache.deals = res;
       const sized = uniqDeals(deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) })).filter(x => x.usd)).slice(0, 8);
       add("Biggest deals", sized.map(x => `- ${usd(x.usd)}: ${x.title} (${x.source})`));
-      html = (sized.length ? mini("Biggest deals this week", sized.map(x => [x.title.slice(0, 38) + "…", x.usd, usd(x.usd)]), sized[0].usd) : "") + await desk("moves", "Leadership moves & deals near you", 6);
+      html = (sized.length ? mini("Biggest deals this week", sized.map(x => [x.title.slice(0, 38) + "…", x.usd, usd(x.usd)]), sized[0].usd) : "") + await desk("industry", "Deals & funding in your industry", 6);
     } else if (id === "talent") {
       costData = costData || await getJSON("/data/costs.json");
       add("Pay rises 2027", costData.payRises.rows.map(([n, v]) => `- ${n}: ${v}%`));
@@ -1022,7 +1029,7 @@ let watchDays = 30, watchView = "topic", watchData = null, watchMoves = [];
 const WATCH_TTL = 15 * 60 * 1000;
 
 PAGES.watch = () => {
-  const list = profile.watch || [];
+  const list = watchList();
   return `
   <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
   <div class="page-head"><div class="kicker">Rivals</div><h2>Competitor Watch</h2>
@@ -1039,7 +1046,7 @@ PAGES.watch = () => {
 };
 
 async function fetchWatch(force) {
-  const list = profile.watch || [];
+  const list = watchList();
   const k = `watch:${watchDays}:${W.watchText(list)}`;
   const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
   if (!force && hit && Date.now() - hit.at < WATCH_TTL) return (memo[k] = hit);
@@ -1082,7 +1089,7 @@ async function fillWatch(force) {
 
 function renderWatch() {
   const box = $("watchBox"); if (!box || !watchData) return;
-  const list = profile.watch || [];
+  const list = watchList();
   const items = watchData.items;
   const block = (title, its, sub, empty) => `<div class="section-title"><h3>${esc(title)}</h3>${sub ? `<span class="meta">${esc(sub)}</span>` : ""}</div>
     ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
@@ -1169,6 +1176,7 @@ let route = "";
 function go() {
   let r = (location.hash || "").replace(/^#/, "") || (profile ? "front" : "setup");
   if (!profile && (NEEDS_PROFILE.has(r) || r.startsWith("desk-"))) r = "setup";
+  if (r.startsWith("desk-")) { const old = r.slice(5), now = LEGACY[old] || old; if (now === "rivals") { history.replaceState(null, "", "#watch"); r = "watch"; } else if (now !== old) { history.replaceState(null, "", `#desk-${now}`); r = `desk-${now}`; } }
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
   view.innerHTML = `<div class="page">${html}</div>`;
@@ -1223,7 +1231,7 @@ view.addEventListener("click", e => {
   else if (a === "desk") { const d = DESKS.find(x => x.id === b.dataset.id); launch(P.deskBrief(profile, d, forPrompt(deskCache[d.id] ? deskItems(deskCache[d.id]) : [])), d.name); }
   else if (a === "compare") launch(P.compare(profile), `${profile.company} vs rivals`);
   else if (a === "week") launch(P.week(profile), "Your week ahead");
-  else if (a === "group") launch(P.group(forPrompt(frontCache.filter(i => ["india", "world", "tech"].includes(i.desk)))), "Today's group brief", "Your AI writes a WhatsApp-ready message. Check it before you forward it.");
+  else if (a === "group") launch(P.group(forPrompt(frontCache.filter(i => ["economy", "tech"].includes(i.desk)))), "Today's group brief", "Your AI writes a WhatsApp-ready message. Check it before you forward it.");
   else if (a === "marketsai") {
     const lines = lastQuotes.filter(q => q.price != null).map(q => `${q.name || q.symbol}: ${fmt(q.price)} (${q.pct == null ? "n/a" : (q.pct >= 0 ? "+" : "") + fmt(q.pct) + "%"})`).join("; ");
     launch(P.ask(profile, `Explain today's markets for me: what moved, why, and what it means for ${profile.company}. My screen shows: ${lines || "no data loaded"}.`, []), "Today's markets, explained");
@@ -1242,7 +1250,7 @@ view.addEventListener("click", e => {
     const groups = [...W.CATS, W.OTHER].map(c => ({ name: c.name, items: forPrompt((watchData ? watchData.items : []).filter(i => i.cat === c.id)) }));
     launch(P.watchBrief(profile, groups, watchMoves, watchDays), "Your competitor briefing");
   }
-  else if (a === "watchone") { const c = (profile.watch || [])[+b.dataset.ci]; if (c) launch(P.rivalBrief(profile, `${W.names(c).join(" / ")}${c.site ? ` (${c.site})` : ""}`, watchDays), `What ${W.names(c)[0]} has been up to`); }
+  else if (a === "watchone") { const c = watchList()[+b.dataset.ci]; if (c) launch(P.rivalBrief(profile, `${W.names(c).join(" / ")}${c.site ? ` (${c.site})` : ""}`, watchDays), `What ${W.names(c)[0]} has been up to`); }
   else if (a === "watchdays") { watchDays = +b.dataset.d; go(); }
   else if (a === "watchview") { watchView = b.dataset.v; view.querySelectorAll("[data-act=watchview]").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === watchView)); renderWatch(); }
   else if (a === "watchedit") watchEditSheet(W.watchText(profile.watch));
