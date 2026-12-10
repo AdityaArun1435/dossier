@@ -82,6 +82,9 @@ function legacyCopy(text) {
 // ---------- live data ----------
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
+// Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
+const CACHE_V = "v22:";
+try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
 function newsJSON(url) {
@@ -99,9 +102,10 @@ async function getJSON(url) {
 }
 
 async function fetchDesk(id, force) {
-  const k = `desk:${id}`;
+  const k = `${CACHE_V}desk:${id}`;
   const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
-  if (!force && hit && Date.now() - hit.at < NEWS_TTL) return (memo[k] = hit);
+  // Only a complete, non-empty result is reused; anything that failed or came back empty is fetched again.
+  if (!force && hit && Date.now() - hit.at < NEWS_TTL && !hit.failed && hit.groups.some(g => g.items.length)) return (memo[k] = hit);
   const list = searches(id, profile);
   // Group searches by look-back window so each window is one request.
   const byDays = {};
@@ -144,7 +148,7 @@ async function fetchDesk(id, force) {
   groups.forEach(g => { g.items = g.items.filter(i => { const key = i.title.toLowerCase().slice(0, 70); if (seen.has(key)) return false; seen.add(key); return true; }); });
   const res = { at: Date.now(), groups, failed: groups.some(g => g.error) };
   // A desk with failed searches isn't kept, so the next visit asks again instead of showing an empty page.
-  if (!res.failed) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
+  if (!res.failed && groups.some(g => g.items.length)) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
   return res;
 }
 // Run jobs a few at a time.
@@ -1185,9 +1189,9 @@ PAGES.watch = () => {
 
 async function fetchWatch(force) {
   const list = watchList();
-  const k = `watch:${watchDays}:${W.watchText(list)}`;
+  const k = `${CACHE_V}watch:${watchDays}:${W.watchText(list)}`;
   const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
-  if (!force && hit && Date.now() - hit.at < WATCH_TTL) return (memo[k] = hit);
+  if (!force && hit && Date.now() - hit.at < WATCH_TTL && !(hit.failed || []).length && hit.items.length) return (memo[k] = hit);
   const g = guard(profile);
   const own = [...W.ownWords(list), ownWord(profile.company)].filter(Boolean).join(",");
   const jobs = list.flatMap((c, ci) => W.watchSearches(c, profile).map(q => ({ q, ci })));
