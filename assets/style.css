@@ -459,3 +459,30 @@ body.mask .num,body.mask .px,body.mask .tick span,body.mask .rate-v,body.mask .h
 .kp-add{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;font:600 13px var(--sans);color:var(--paper);background:var(--ink);transition:transform .2s var(--ease)}
 .kp-add:active{transform:scale(.95)}
 @media(max-width:400px){.kp li{grid-template-columns:1fr auto}.kp li .tag{display:none}}
+
+/* ---------- Logos ---------- */
+.logo{display:inline-block;flex:none;object-fit:contain;border-radius:22%;background:#fff;box-shadow:0 0 0 .5px color-mix(in srgb,var(--ink) 14%,transparent);vertical-align:middle}
+.story .kicker .kco{display:inline-flex;align-items:center;gap:7px}
+.story .kicker .logo{border-radius:5px}
+.src-l{display:inline-flex;align-items:center;gap:6px}
+.src-l .logo{border-radius:4px;box-shadow:none;background:transparent}
+.fin-h{justify-content:flex-start}
+.fin-h .fin-n{flex:1;min-width:0}
+.fin-h .logo{border-radius:10px;margin-right:2px}
+.mkt-n{display:flex;align-items:center;gap:10px;min-width:0}
+.mkt-n .logo{border-radius:8px}
+.h-logo{display:flex;align-items:center;gap:10px}
+.h-logo .logo{border-radius:7px}
+
+/* ---------- People tracking ---------- */
+details.track{margin-top:30px;border-top:2px solid var(--ink);padding-top:4px}
+details.track summary{cursor:pointer;list-style:none;padding:12px 0;font:600 15px var(--sans);color:var(--accent);display:flex;justify-content:space-between}
+details.track summary::-webkit-details-marker{display:none}
+details.track summary::after{content:"Show";font-weight:500;color:var(--mute)}
+details.track[open] summary::after{content:"Hide"}
+.kp li{grid-template-columns:auto 1fr auto}
+.kp li .logo{border-radius:8px}
+.kp-x{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--mute);font-size:18px}
+.kp-x:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+.kp li{display:flex;align-items:center;gap:12px}
+.kp li>div{flex:1;min-width:0}

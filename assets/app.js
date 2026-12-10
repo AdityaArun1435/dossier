@@ -83,7 +83,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v22:";
+const CACHE_V = "v23:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -106,7 +106,7 @@ async function fetchDesk(id, force) {
   const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
   // Only a complete, non-empty result is reused; anything that failed or came back empty is fetched again.
   if (!force && hit && Date.now() - hit.at < NEWS_TTL && !hit.failed && hit.groups.some(g => g.items.length)) return (memo[k] = hit);
-  const list = searches(id, profile);
+  const list = searches(id, id === "people" ? { ...profile, people: await trackedPeople() } : profile);
   // Group searches by look-back window so each window is one request.
   const byDays = {};
   list.forEach(s => (byDays[s.days] = byDays[s.days] || []).push(s));
@@ -291,12 +291,14 @@ function boldNames(html) {
 }
 function storyLi(it, showDesk, hidden) {
   const i = reg(it);
-  const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? `<span class="${it.company ? "kco" : ""}">${esc(it.deskName || it.label)}</span>` : ""}${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>` : "";
+  // Rival stories carry the rival's logo; every story carries its publisher's.
+  const co = it.company && it.ci != null ? (watchList()[it.ci] || {}).site || siteFor(it.company) : "";
+  const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? `<span class="${it.company ? "kco" : ""}">${co ? logo(co, 18) : ""}${esc(it.deskName || it.label)}</span>` : ""}${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>` : "";
   return `<li class="story"${hidden ? " hidden" : ""}>
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
     ${kick}
     <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>
-    <div class="row"><span class="meta">${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
+    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
@@ -467,11 +469,8 @@ const TOOLS = [
   ["world", "Geography", "World Map", "Tap a region for its news, markets and a briefing."],
   ["deals", "M&A", "Deals & Valuations", "This week's biggest acquisitions and funding rounds, by size."],
   ["expansion", "Expansion", "Expansions & GCCs", "New GCCs, offices, plants and data centres, and where they're going."],
-  ["lab", "Scenarios", "Strategy Lab", "Stress-test your P&L: rupee, oil, rates, demand and wages."],
-  ["costs", "Delivery", "Cost Map", "Team cost by country, rents and pay rises by city."],
   ["reports", "Reports", "Board, CFO, Expansion, M&A, Talent", "Ready-made reports from today's data, with charts."],
-  ["week", "Calendar", "Week Ahead", "Dates that will move your week."],
-  ["group", "Share", "Group Brief", "A WhatsApp-ready brief to forward."]
+  ["week", "Calendar", "Week Ahead", "Dates that will move your week."]
 ];
 
 function deskPage(id) {
@@ -482,10 +481,21 @@ function deskPage(id) {
   <div class="page-head"><div class="kicker">${esc(d.kicker)}</div><h2>${esc(id === "city" ? profile.city || d.name : d.name)}</h2>
   <p class="lede">${esc(d.blurb)}</p></div>
   <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="desk" data-id="${id}">Brief me on this desk</button></div>
-  ${id === "people" ? peopleBlock() : ""}
-  <div id="deskNews">${skeleton(6)}</div>${foot()}`;
+  <div id="deskNews">${skeleton(6)}</div>
+  ${id === "people" ? peopleBlock() : ""}${foot()}`;
 }
 
+// Logos: each company's own site icon, fetched through Google's public favicon service. Hidden if missing.
+const logo = (site, px = 22) => site ? `<img class="logo" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(site)}&sz=${px > 32 ? 128 : 64}" width="${px}" height="${px}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : "";
+// The website for a company name: from Competitor Watch first, then the checked list.
+function siteFor(name) {
+  const n = String(name || "").toLowerCase().replace(/\b(limited|ltd|group|global|scientific|laboratories|inc|plc|sa|ag)\b\.?/g, "").trim();
+  if (!n) return "";
+  const w = (profile.watch || []).find(c => c.site && W.names(c).some(x => { const k = x.toLowerCase(); return k === n || k.startsWith(n + " ") || n.startsWith(k + " ") || n.startsWith(k); }));
+  if (w) return w.site;
+  const sites = (leaders && leaders.sites) || {};
+  return sites[n] || Object.entries(sites).find(([k]) => n.startsWith(k + " ") || k.startsWith(n + " "))?.[1] || "";
+}
 // Leaders of the reader's rivals and the regulators of their field, checked and kept in data/leaders.json.
 let leaders = null;
 async function keyPeople() {
@@ -502,34 +512,47 @@ async function keyPeople() {
   leaders.fields.filter(f => new RegExp(f.match).test(biz)).forEach(f => f.people.forEach(x => add(x, "Your field")));
   return out;
 }
-async function fillKeyPeople() {
-  const box = $("keyPeople"); if (!box) return;
-  const list = await keyPeople();
-  if (!box.isConnected) return;
-  box.innerHTML = list.length ? `<div class="section-title"><h3>Key people in your field</h3>${list.length > 1 ? `<button data-act="followall">Follow all ${list.length}</button>` : ""}</div>
-    <ul class="kp">${list.map(x => `<li><div><b>${esc(x.name)}</b><span>${esc(x.role)}, ${esc(x.org)}</span></div><span class="tag">${esc(x.why)}</span>
-      <button class="kp-add" data-act="follow" data-who="${esc(`${x.name} (${x.org})`)}" aria-label="Follow ${esc(x.name)}">Follow</button></li>`).join("")}</ul>
-    <p class="note">Leaders of your rivals and the regulators in your field, checked ${esc(new Date((leaders.updated || "") + "T00:00:00").toLocaleDateString("en-GB", { month: "short", year: "numeric" }))}. Following someone adds their news to this desk.</p>` : "";
+// Key people are tracked automatically; the reader can remove any of them or add their own.
+const MUTE = "dossier.muted.v1";
+const muted = () => { try { return new Set(JSON.parse(localStorage.getItem(MUTE) || "[]")); } catch { return new Set(); } };
+const pname = x => String(x).split("(")[0].trim().toLowerCase();
+async function trackedPeople() {
+  const off = muted(), seen = new Set(), out = [];
+  const add = x => { const k = pname(x); if (!k || off.has(k) || seen.has(k)) return; seen.add(k); out.push(x); };
+  (profile.people || []).forEach(add);
+  (await keyPeople().catch(() => [])).forEach(x => add(`${x.name} (${x.org})`));
+  return out.slice(0, MAX_PEOPLE);
+}
+function resetPeopleNews() { Object.keys(memo).filter(k => k.endsWith("desk:people")).forEach(k => delete memo[k]); try { sessionStorage.removeItem(`${CACHE_V}desk:people`); } catch {} }
+async function fillTrack() {
+  const box = $("trackList"); if (!box) return;
+  const key = await keyPeople().catch(() => []), list = await trackedPeople(), off = [...muted()];
+  const info = new Map(key.map(x => [x.name.toLowerCase(), x]));
+  const sum = $("trackSum"); if (sum) sum.textContent = `Tracking ${list.length} people · add or remove`;
+  box.innerHTML = `<ul class="kp">${list.map(x => { const k = info.get(pname(x)), org = (x.match(/\(([^)]*)\)/) || [])[1] || "";
+      return `<li>${logo(siteFor(org), 28)}<div><b>${esc(x.split("(")[0].trim())}</b><span>${esc(k ? `${k.role}, ${k.org}` : org || "Added by you")}</span></div>
+      <button class="kp-x" data-act="untrack" data-who="${esc(x)}" aria-label="Stop tracking ${esc(x)}">×</button></li>`; }).join("")}</ul>
+    ${off.length ? `<p class="note">${off.length} removed. <button class="linkbtn" data-act="unmute">Bring them back</button></p>` : ""}`;
 }
 function follow(list) {
+  const m = muted(); list.forEach(x => m.delete(pname(x))); try { localStorage.setItem(MUTE, JSON.stringify([...m])); } catch {}
   const have = new Set((profile.people || []).map(x => x.toLowerCase()));
   const ppl = [...(profile.people || []), ...list.filter(x => !have.has(x.toLowerCase()))].slice(0, MAX_PEOPLE);
   setProfile({ ...profile, people: ppl });
-  delete memo["desk:people"]; try { sessionStorage.removeItem("desk:people"); } catch {}
+  resetPeopleNews();
   return ppl;
 }
 
 function peopleBlock() {
-  const ppl = profile.people || [];
-  return `<div id="keyPeople"></div><div class="section-title"><h3>People you follow</h3><button data-act="keypeople">Ask my AI for more</button></div>
-  ${ppl.length ? `<ul class="people">${ppl.map((x, i) => `<li><button class="pname" data-act="person" data-who="${esc(x)}">${esc(x)}</button><button class="px" data-act="rmperson" data-i="${i}" aria-label="Stop following ${esc(x)}">×</button></li>`).join("")}</ul>`
-    : `<p class="empty">You're not following anyone yet. Tap <b>Who should I follow?</b> and your AI will suggest the people who matter in your field.</p>`}
-  <form id="peopleForm" novalidate>
-    <label class="f" for="addPeople">Add people, or paste your AI's list</label>
-    <textarea class="in" id="addPeople" style="min-height:70px" placeholder="e.g. Nikhil Kamath (Zerodha), Radhika Gupta (Edelweiss AMC)"></textarea>
-    <div class="err" id="peopleErr" role="alert"></div>
-    <button class="btn small" style="margin-top:10px" type="submit">Add to my list</button>
-  </form>`;
+  return `<details class="track"><summary id="trackSum">Who we track · add or remove</summary>
+    <p class="note" style="margin-top:6px">Leaders of your rivals and the regulators in your field are tracked automatically. Remove anyone with ×, or add your own below.</p>
+    <div id="trackList">${skeleton(3)}</div>
+    <form id="peopleForm" novalidate>
+      <label class="f" for="addPeople">Add people, as Name (Company)</label>
+      <textarea class="in" id="addPeople" style="min-height:64px" placeholder="e.g. Radhika Gupta (Edelweiss AMC)"></textarea>
+      <div class="err" id="peopleErr" role="alert"></div>
+      <div class="btnrow"><button class="btn small" type="submit">Add</button><button class="btn small ghost" type="button" data-act="keypeople">Ask my AI who else</button></div>
+    </form></details>`;
 }
 
 async function fillDesk(id, force) {
@@ -540,7 +563,7 @@ async function fillDesk(id, force) {
   // Stories that belong to a higher desk are shown there, not repeated here.
   res = { ...res, groups: res.groups.map(g => ({ ...g, items: g.items.filter(it => !owned.has(hkey(it.title))) })) };
   deskCache[id] = res;
-  if (id === "people") fillKeyPeople();
+  if (id === "people") fillTrack();
   // People with no news this month are listed once at the end, not as empty sections.
   const quiet = res.groups.filter(g => g.person && !g.items.length && !g.error).map(g => g.label);
   const shown = res.groups.filter(g => !(g.person && !g.items.length && !g.error));
@@ -548,7 +571,7 @@ async function fillDesk(id, force) {
     <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
     ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
       : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : "No coverage from verified outlets in this period."}</p>`}`).join("")
-    + (quiet.length ? `<p class="note">No news this month about ${esc(quiet.join(", "))}. Tap a name above for a wider search.</p>` : "")
+    + (quiet.length ? `<p class="note">No news this month about ${esc(quiet.join(", "))}.</p>` : "")
     + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
 const deskCache = {};
@@ -686,7 +709,8 @@ async function fillQuotes(box, list, force, compact) {
     box.innerHTML = list.map(([s, n]) => {
       const q = qs.find(x => x.symbol === s) || { error: "no data" };
       if (q.error || q.price == null) return `<div class="mkt"><div><b>${esc(n)}</b><div class="meta">${esc(s)}</div></div><div class="meta">unavailable</div></div>`;
-      return `<div class="mkt hasspark tap" role="button" tabindex="0" data-act="stock" data-s="${esc(s)}" data-n="${esc(compact ? (q.name || n) : n)}" aria-label="Details for ${esc(compact ? (q.name || n) : n)}"><div><b>${esc(compact ? (q.name || n) : n)}</b><div class="meta">${esc(q.currency)} · ${esc(s)}</div></div>
+      const site = ((profile.watch || []).find(c => c.ticker === s) || {}).site || (profile.company_ticker === s ? siteFor(profile.company) : "");
+      return `<div class="mkt hasspark tap" role="button" tabindex="0" data-act="stock" data-s="${esc(s)}" data-n="${esc(compact ? (q.name || n) : n)}" aria-label="Details for ${esc(compact ? (q.name || n) : n)}"><div class="mkt-n">${logo(site, 28)}<div><b>${esc(compact ? (q.name || n) : n)}</b><div class="meta">${esc(q.currency)} · ${esc(s)}</div></div></div>
         <div><div class="px">${fmt(q.price)}</div><div class="ch">${chg(q)}</div></div>${spark(q.spark, (q.pct || 0) >= 0)}</div>`;
     }).join("");
   } catch { if (box.isConnected) box.innerHTML = `<p class="empty">Market data is unavailable right now.</p>`; }
@@ -716,12 +740,6 @@ function tickerName(sym, fallback) {
   return /^[A-Z0-9 .&'-]+$/.test(f) ? f.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()) : f;
 }
 
-function bars(vals, cur) {
-  const v = vals.filter(x => x != null); if (v.length < 2) return "";
-  const max = Math.max(...v.map(Math.abs)) || 1, w = 120, h = 34, bw = w / vals.length - 4;
-  return `<svg class="bars" viewBox="0 0 ${w} ${h}" role="img" aria-label="Revenue, last ${vals.length} quarters">${vals.map((x, i) => x == null ? "" :
-    `<rect x="${i * (bw + 4)}" y="${h - (Math.abs(x) / max) * (h - 2)}" width="${bw}" height="${(Math.abs(x) / max) * (h - 2)}" rx="2" fill="${i === vals.length - 1 ? "var(--accent)" : "var(--rule2)"}"><title>${money(x, cur)}</title></rect>`).join("")}</svg>`;
-}
 
 function finTickers() {
   if (finSet === "bell" || !profile.stock_tickers.length) return BELLWETHERS;
@@ -775,9 +793,9 @@ function renderFin() {
   const key = { growth: "growth", net: "nm", ebitda: "em", size: "rev" }[finSort];
   const rows = [...finRows].sort((a, b) => (b.ok - a.ok) || ((b[key] ?? -Infinity) - (a[key] ?? -Infinity)));
   view.querySelectorAll("[data-act=finsort]").forEach(x => x.setAttribute("aria-pressed", x.dataset.sort === finSort));
-  box.innerHTML = rows.map(r => !r.ok ? `<div class="fin"><div class="fin-h"><b>${esc(r.name)}</b><a class="meta" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/financials" target="_blank" rel="noopener">${esc(r.symbol)} · figures on Yahoo →</a></div></div>` : `
+  box.innerHTML = rows.map(r => !r.ok ? `<div class="fin"><div class="fin-h">${logo(siteFor(r.name), 36)}<b class="fin-n">${esc(r.name)}</b><a class="meta" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/financials" target="_blank" rel="noopener">${esc(r.symbol)} · figures on Yahoo →</a></div></div>` : `
     <div class="fin">
-      <div class="fin-h"><div><b>${esc(r.name)}</b><div class="meta">${esc(qLabel(r.date, r.per))} · ${esc(r.cur || "")}${r.per === "year" ? ` · <span title="Reports half-yearly">latest full year</span>` : ""}</div></div>${bars(r.trend, r.cur)}</div>
+      <div class="fin-h">${logo(siteFor(r.name), 36)}<div class="fin-n"><b>${esc(r.name)}</b><div class="meta">${esc(qLabel(r.date, r.per))} · ${esc(r.cur || "")}${r.per === "year" ? ` · <span title="Reports half-yearly">latest full year</span>` : ""}</div></div></div>
       <dl class="fin-g">
         <div><dt>Revenue</dt><dd class="num">${money(r.rev, r.cur)}</dd><dd class="${r.growth == null ? "meta" : r.growth >= 0 ? "up" : "down"}">${r.growth == null ? "–" : (r.growth >= 0 ? "▲ " : "▼ ") + pctTxt(Math.abs(r.growth))} YoY</dd></div>
         <div><dt>EBITDA</dt><dd class="num">${money(r.ebitda, r.cur)}</dd><dd class="meta">${pctTxt(r.em)} margin</dd></div>
@@ -1029,8 +1047,8 @@ async function fillCosts() {
 // ---------- reports ----------
 const REPORTS = {
   board: { name: "Board Report", who: "the board", blurb: "The week in one page: what moved, markets, rates, deals and your next moves." },
-  cfo: { name: "CFO Report", who: "the CFO", blurb: "Rates, currency, markets, peer results and a stress test." },
-  expansion: { name: "Expansion Report", who: "the expansion committee", blurb: "Where companies are setting up, what it costs, and the options." },
+  cfo: { name: "CFO Report", who: "the CFO", blurb: "Rates, currency, markets and the economy." },
+  expansion: { name: "Expansion Report", who: "the expansion committee", blurb: "Where companies are opening offices, plants and GCCs." },
   mna: { name: "M&A Report", who: "the corporate development team", blurb: "The biggest deals, leadership moves and what they signal." },
   talent: { name: "Talent Report", who: "the CHRO", blurb: "Layoffs, hiring, visas, pay rises and where talent is cheaper." }
 };
@@ -1064,14 +1082,9 @@ async function fillReport() {
       add("What moved", front.slice(0, 8).map(i => `- ${i.title} (${i.source})`));
       html = headList("What moved", front, 8) + markets() + await rates() + await desk("people", "Leadership moves", 5);
     } else if (id === "cfo") {
-      ratesData = ratesData || await getJSON("/data/rates.json");
-      const lab = LAB.run(labB, labS);
-      add("Stress test", [`- ${labName}: EBITDA ${cr(lab.ebitdaNew - lab.ebitda)}, margin ${fmt(lab.margin, 1)}% → ${fmt(lab.marginNew, 1)}%`]);
-      html = await rates() + markets() + `<div class="section-title"><h3>Stress test: ${esc(labName)}</h3><a href="#lab">Change</a></div><p class="lede">EBITDA ${cr(lab.ebitdaNew - lab.ebitda)} a year; margin ${fmt(lab.margin, 1)}% → ${fmt(lab.marginNew, 1)}%.</p>` + await desk("economy", "Economy & policy", 5);
+      html = await rates() + markets() + await desk("economy", "Economy & policy", 5);
     } else if (id === "expansion") {
-      costData = costData || await getJSON("/data/costs.json");
-      add("Team cost index (US = 100)", costData.teamIndex.rows.map(r => `- ${r.c}: ${r.v}`));
-      html = await desk("expansion", "Expansions & GCCs", 8) + mini("Team cost index (US = 100)", costData.teamIndex.rows.map(r => [r.c, r.v, String(r.v)]), 100);
+      html = await desk("expansion", "Expansions & GCCs", 8);
     } else if (id === "mna") {
       const [res, f] = await Promise.all([fetchDesk("deals"), getFx()]); deskCache.deals = res;
       const sized = uniqDeals(deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) })).filter(x => x.usd)).slice(0, 8);
@@ -1248,7 +1261,7 @@ function renderWatch() {
   } else {
     html = list.map((c, ci) => {
       const its = ranked(items.filter(i => i.ci === ci));
-      return `<div class="section-title"><h3>${esc(W.names(c).join(" / "))}</h3><button data-act="watchone" data-ci="${ci}">What are they up to?</button></div>
+      return `<div class="section-title"><h3 class="h-logo">${logo(c.site, 26)}${esc(W.names(c).join(" / "))}</h3><button data-act="watchone" data-ci="${ci}">What are they up to?</button></div>
         ${c.site ? `<p class="meta" style="margin:2px 0 0"><a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>${c.ticker ? ` · ${esc(c.ticker)}` : ""}</p>` : ""}
         ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${watchData.failed.includes(ci) ? "Couldn't reach the news feed for this one." : "No verified news in this period."}</p>`}`;
     }).join("");
@@ -1313,12 +1326,15 @@ function applyImport() {
 }
 
 // ---------- router ----------
+// Retired tools: old links land on Desks.
+const RETIRED = new Set(["lab", "costs"]);
 const NEEDS_PROFILE = new Set(["front", "desks", "markets", "prep", "ask", "week", "group", "profile", "watch", "earnings", "deals", "expansion", "reports", "world", "lab", "costs", "rates"]);
 let route = "";
 
 function go() {
   let r = (location.hash || "").replace(/^#/, "") || (profile ? "front" : "setup");
   if (!profile && (NEEDS_PROFILE.has(r) || r.startsWith("desk-"))) r = "setup";
+  if (RETIRED.has(r)) { history.replaceState(null, "", "#desks"); r = "desks"; }
   if (r.startsWith("desk-")) { const old = r.slice(5), now = LEGACY[old] || old; if (now === "rivals") { history.replaceState(null, "", "#watch"); r = "watch"; } else if (now !== old) { history.replaceState(null, "", `#desk-${now}`); r = `desk-${now}`; } }
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
@@ -1381,8 +1397,14 @@ view.addEventListener("click", e => {
   }
   else if (a === "person") launch(P.personBrief(profile, b.dataset.who), `What ${b.dataset.who.split(" (")[0]} has been up to`);
   else if (a === "keypeople") launch(P.keyPeople(profile), "Who to follow in your field", "Your AI lists the people who matter to you. Copy its PEOPLE line back here.");
-  else if (a === "follow") { const ppl = follow([b.dataset.who]); go(); toast(`Following ${ppl.length} people.`); }
-  else if (a === "followall") { keyPeople().then(l => { const ppl = follow(l.map(x => `${x.name} (${x.org})`)); go(); toast(`Following ${ppl.length} people.`); }); }
+  else if (a === "untrack") {
+    const who = b.dataset.who, k = pname(who);
+    const ppl = (profile.people || []).filter(x => pname(x) !== k);
+    if (ppl.length !== (profile.people || []).length) setProfile({ ...profile, people: ppl });
+    const m = muted(); m.add(k); try { localStorage.setItem(MUTE, JSON.stringify([...m])); } catch {}
+    resetPeopleNews(); go(); toast(`Stopped tracking ${who.split("(")[0].trim()}.`);
+  }
+  else if (a === "unmute") { try { localStorage.removeItem(MUTE); } catch {} resetPeopleNews(); go(); toast("Restored."); }
   else if (a === "rmperson") { const ppl = [...(profile.people || [])]; ppl.splice(+b.dataset.i, 1); setProfile({ ...profile, people: ppl }); go(); toast("Removed."); }
   else if (a === "picklens") { setProfile({ ...profile, lensRole: b.dataset.id }); go(); toast(`Lens set to ${role(b.dataset.id).full}.`); }
   else if (a === "finset") { finSet = b.dataset.set; go(); }
