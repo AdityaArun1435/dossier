@@ -4,7 +4,15 @@ import { googleNewsUrl, parseRss, cleanQuery } from "../lib/rss.js";
 
 const UA = "Mozilla/5.0 (compatible; DossierBrief/1.0)";
 
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// One retry on a throttle or timeout: Google News answers 429/503 when many searches land at once.
 async function fetchOne(q, days, n, all, own) {
+  const first = await fetchTry(q, days, n, all, own);
+  if (!first.error) return first;
+  await wait(400 + Math.random() * 600);
+  return fetchTry(q, days, n, all, own);
+}
+async function fetchTry(q, days, n, all, own) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
@@ -27,7 +35,9 @@ export default async function handler(req, res) {
   const n = Math.min(Math.max(parseInt(req.query.n, 10) || 8, 1), 20);
   const all = req.query.all === "1";
   const own = String(req.query.own || "").toLowerCase().split(",").map(w => w.replace(/[^a-z0-9]/g, "")).filter(w => w.length >= 3).slice(0, 12);
-  const results = await Promise.all(qs.map(q => fetchOne(q, days, n, all, own)));
-  res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=3600");
+  // Stagger the searches slightly instead of hitting Google with all of them in the same instant.
+  const results = await Promise.all(qs.map((q, i) => wait(i * 120).then(() => fetchOne(q, days, n, all, own))));
+  // Never let the edge keep a failed search: the next reader would get the same empty result for 15 minutes.
+  res.setHeader("Cache-Control", results.some(r => r.error) ? "no-store" : "public, s-maxage=900, stale-while-revalidate=3600");
   res.status(200).json({ fetched: new Date().toISOString(), days, results });
 }

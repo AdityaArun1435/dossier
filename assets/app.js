@@ -82,6 +82,14 @@ function legacyCopy(text) {
 // ---------- live data ----------
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
+// Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
+let newsLanes = 4; const newsQueue = [];
+function newsJSON(url) {
+  return new Promise((resolve, reject) => {
+    const run = () => { newsLanes--; getJSON(url).then(resolve, reject).finally(() => { newsLanes++; const nx = newsQueue.shift(); if (nx) nx(); }); };
+    newsLanes > 0 ? run() : newsQueue.push(run);
+  });
+}
 const memo = {};
 
 async function getJSON(url) {
@@ -101,11 +109,18 @@ async function fetchDesk(id, force) {
   const groups = [];
   const batches = [];
   Object.entries(byDays).forEach(([days, ss]) => { for (let i = 0; i < ss.length; i += 8) batches.push([days, ss.slice(i, i + 8)]); });
-  await Promise.all(batches.map(async ([days, ss]) => {
+  const own = [profile.company, ...profile.competitors, ...profile.clients_or_partners].map(ownWord).filter(Boolean).join(",");
+  // Batches go out a few at a time, and a batch that comes back with failures is asked once more.
+  const runBatch = async ([days, ss]) => {
     const qs = ss.map(s => `q=${encodeURIComponent(s.q)}`).join("&");
+    const url = `/api/news?${qs}&days=${days}&n=${ss.some(s => s.must) ? 20 : 8}&own=${encodeURIComponent(own)}`;
+    let data = await newsJSON(url);
+    if ((data.results || []).some(r => r.error)) { await new Promise(r => setTimeout(r, 900)); data = await newsJSON(url).catch(() => data); }
+    return data;
+  };
+  await pool(batches, 4, async ([days, ss]) => {
     try {
-      const own = [profile.company, ...profile.competitors, ...profile.clients_or_partners].map(ownWord).filter(Boolean).join(",");
-      const data = await getJSON(`/api/news?${qs}&days=${days}&n=${ss.some(s => s.must) ? 20 : 8}&own=${encodeURIComponent(own)}`);
+      const data = await runBatch([days, ss]);
       ss.forEach(s => {
         const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
         groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name, s.ctx, s)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
@@ -113,7 +128,7 @@ async function fetchDesk(id, force) {
     } catch (e) {
       ss.forEach(s => groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: [], error: "offline" }));
     }
-  }));
+  });
   groups.sort((a, b) => a.order - b.order);
   // Searches that share a label become one section, newest first.
   for (let i = groups.length - 1; i > 0; i--) {
@@ -127,10 +142,15 @@ async function fetchDesk(id, force) {
   // Remove the same story appearing under two searches.
   const seen = new Set(hiddenSet);
   groups.forEach(g => { g.items = g.items.filter(i => { const key = i.title.toLowerCase().slice(0, 70); if (seen.has(key)) return false; seen.add(key); return true; }); });
-  const res = { at: Date.now(), groups };
-  memo[k] = res;
-  try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {}
+  const res = { at: Date.now(), groups, failed: groups.some(g => g.error) };
+  // A desk with failed searches isn't kept, so the next visit asks again instead of showing an empty page.
+  if (!res.failed) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
   return res;
+}
+// Run jobs a few at a time.
+async function pool(items, n, fn) {
+  const q = [...items];
+  await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()); }));
 }
 
 async function fetchQuotes(symbols, force) {
@@ -164,10 +184,10 @@ async function claimedBefore(id, force) {
 // Front page: a few stories from each desk, under its own heading, in the order the reader's role cares about.
 async function frontSections(force) {
   const mix = frontMix(profile.lensRole).filter(([id]) => id !== "rivals" || watchList().length);
-  const data = {};
+  const data = {}, failed = new Set();
   await Promise.all(mix.map(async ([id]) => {
     data[id] = id === "rivals" ? await fetchWatch(force).then(r => rankRivals(r.items)).catch(() => [])
-      : await fetchDesk(id, force).then(r => r.groups.map(g => [...g.items])).catch(() => []);
+      : await fetchDesk(id, force).then(r => { if (r.failed && !r.groups.some(g => g.items.length)) failed.add(id); return r.groups.map(g => [...g.items]); }).catch(() => { failed.add(id); return []; });
   }));
   const seen = new Set(hiddenSet), picks = {};
   // Claim in priority order so a story goes to its proper home, then show in the role's order.
@@ -188,7 +208,7 @@ async function frontSections(force) {
     }
     picks[id] = out;
   });
-  return mix.map(([id]) => ({ id, title: deskTitle(id), items: picks[id] || [] }));
+  return mix.map(([id]) => ({ id, title: deskTitle(id), items: picks[id] || [], failed: failed.has(id) }));
 }
 
 // ---------- AI hand-off ----------
@@ -368,7 +388,7 @@ async function fillFront(force) {
   box.innerHTML = secs.map(sec => `
     <section class="fsec" aria-labelledby="fs-${sec.id}">
       <div class="section-title"><h3 id="fs-${sec.id}">${esc(sec.title)}</h3><a href="${deskHref(sec.id)}">See all →</a></div>
-      ${sec.items.length ? `<ul class="stories">${sec.items.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">Nothing new from verified sources today.</p>`}
+      ${sec.items.length ? `<ul class="stories">${sec.items.map(it => storyLi(it, true)).join("")}</ul>` : sec.failed ? `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>` : `<p class="empty">Nothing new from verified sources today.</p>`}
     </section>`).join("")
     + `<p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} <button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
@@ -786,7 +806,7 @@ async function fillRates() {
         <p class="src"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p>
         <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></div>`).join("");
     const qs = banks.map(b => `q=${encodeURIComponent(b.news)}`).join("&");
-    getJSON(`/api/news?${qs}&days=10&n=2`).then(d => banks.forEach(b => {
+    newsJSON(`/api/news?${qs}&days=10&n=2`).then(d => banks.forEach(b => {
       const el = $(`lat-${b.id}`); if (!el) return;
       const r = (d.results || []).find(x => x.q === b.news); const it = r && r.items[0];
       el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline in the last 10 days.</span>`;
@@ -1176,7 +1196,9 @@ async function fetchWatch(force) {
   const items = [], failed = new Set();
   await Promise.all(batches.map(async b => {
     try {
-      const data = await getJSON(`/api/news?${b.map(j => `q=${encodeURIComponent(j.q)}`).join("&")}&days=${watchDays}&n=20&own=${encodeURIComponent(own)}`);
+      const url = `/api/news?${b.map(j => `q=${encodeURIComponent(j.q)}`).join("&")}&days=${watchDays}&n=20&own=${encodeURIComponent(own)}`;
+      let data = await newsJSON(url);
+      if ((data.results || []).some(r => r.error)) { await new Promise(r => setTimeout(r, 900)); data = await newsJSON(url).catch(() => data); }
       b.forEach(j => {
         const r = (data.results || []).find(x => x.q === j.q.replace(/\s+/g, " ").trim());
         (r ? r.items : []).forEach(it => { if (W.belongs(it.title, list[j.ci], g)) items.push({ ...it, ci: j.ci }); });
@@ -1193,8 +1215,7 @@ async function fetchWatch(force) {
     out.push({ ...it, company: W.names(c)[0], label: W.names(c)[0], cat, score: r.score, why: r.why });
   });
   const res = { at: Date.now(), items: out, failed: [...failed] };
-  memo[k] = res;
-  try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {}
+  if (!failed.size) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
   return res;
 }
 
