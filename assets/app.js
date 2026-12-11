@@ -173,8 +173,10 @@ async function pool(items, n, fn) {
 async function fetchQuotes(symbols, force) {
   const k = `q:${symbols.join(",")}`;
   if (!force && memo[k] && Date.now() - memo[k].at < 5 * 60 * 1000) return memo[k].quotes;
-  const data = await getJSON(`/api/quotes?s=${encodeURIComponent(symbols.join(","))}`);
-  memo[k] = { at: Date.now(), quotes: data.quotes || [] };
+  // The price service takes 16 symbols at a time, so longer lists go in parts.
+  const parts = []; for (let i = 0; i < symbols.length; i += 16) parts.push(symbols.slice(i, i + 16));
+  const res = await Promise.all(parts.map(p => getJSON(`/api/quotes?s=${encodeURIComponent(p.join(","))}`).catch(e => (parts.length > 1 ? { quotes: [] } : Promise.reject(e)))));
+  memo[k] = { at: Date.now(), quotes: res.flatMap(d => d.quotes || []) };
   return memo[k].quotes;
 }
 
@@ -342,8 +344,8 @@ function storyLi(it, showDesk, hidden, thumb) {
   const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? `<span class="${it.company ? "kco" : ""}">${co ? logo(co, 18) : ""}${esc(it.deskName || it.label)}</span>` : ""}${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>` : "";
   return `<li class="story"${hidden ? " hidden" : ""}>
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
-    ${thumb ? pic(it, "thumb") : ""}${kick}
-    <h4>${tco ? logo(tco, 18) : ""}<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>
+    ${kick}
+    <div class="sb"><h4>${tco ? logo(tco, 18) : ""}<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>${thumb ? pic(it, "thumb") : ""}</div>
     <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
 }
 
@@ -451,13 +453,14 @@ const SIDE_MK = [["^NSEI", "Nifty 50"], ["^BSESN", "Sensex"], ["INR=X", "USD / I
 let sideTimer = null;
 async function fillSide(force) {
   if (!$("sMk")) { clearInterval(sideTimer); sideTimer = null; return; }
-  const riv = rivalTickerList().slice(0, 10);
+  const riv = rivalTickerList();
   const [mk, rq] = await Promise.all([fetchQuotes(SIDE_MK.map(x => x[0]), force).catch(() => []), riv.length ? fetchQuotes(riv.map(x => x[0]), force).catch(() => []) : []]);
   const box = $("sMk"); if (!box) return;
   box.innerHTML = SIDE_MK.map(([s, n]) => sideRow(s, n, mk.find(q => q.symbol === s))).join("") || `<p class="meta">Prices unavailable right now.</p>`;
   if ($("sRiv")) {
     $("sRiv").innerHTML = riv.map(([s, n]) => sideRow(s, n, rq.find(q => q.symbol === s), ((profile.watch || []).find(c => c.ticker === s) || {}).site || (s === profile.company_ticker ? siteFor(profile.company) : ""))).join("") || `<p class="meta">Prices unavailable right now.</p>`;
-    $("sRivT").textContent = `Live prices, ${new Date().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. Tap one for its chart.`;
+    const priv = privateRivals();
+    $("sRivT").textContent = `${priv.length ? `Private, not listed: ${priv.join(", ")}. ` : ""}Live prices, ${new Date().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. Tap one for its chart.`;
   }
   if (!sideTimer) sideTimer = setInterval(() => fillSide(true), 60000);
 }
@@ -707,7 +710,7 @@ async function fillDesk(id, force) {
   const shown = res.groups.filter(g => g.items.length || (g.error && !res.groups.some(x => x.items.length)));
   box.innerHTML = shown.map(g => `
     <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
-    ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
+    ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap, isWide() && k === 0)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
       : `<p class="empty">Couldn't reach the news feed. <button class="linkbtn" data-act="refresh">Try again</button></p>`}`).join("")
     + (quiet.length ? `<p class="note">No news this month about ${esc(quiet.join(", "))}.</p>` : "")
     + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
@@ -717,13 +720,11 @@ const deskCache = {};
 PAGES.markets = () => `
   <div class="page-head"><div class="kicker">Markets</div><h2>The numbers that matter</h2>
   <p class="lede">Indices, the rupee, oil and gold${rivalTickerList().length ? ", plus every listed rival" : ""}${profile.stock_tickers.length ? " and your watchlist" : ""}.</p></div>
-  <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack"></div></div>
-  <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute.</p>
+  <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap any one for its chart.</p>
   <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="marketsai">Explain today's markets for me</button><button class="btn ghost small" data-act="refresh">Refresh</button></div>
-  <div class="section-title"><h3>Benchmarks</h3></div><div id="mBench">${skeleton(5)}</div>
-  ${rivalTickerList().length ? `<div class="section-title"><h3>Your rivals</h3><a href="#watch">Competitor Watch →</a></div><div id="mRivals">${skeleton(5)}</div>
-  ${privateRivals().length ? `<p class="note">Private, no share price: ${esc(privateRivals().join(", "))}.</p>` : ""}` : ""}
-  ${profile.stock_tickers.length ? `<div class="section-title"><h3>Your watchlist</h3><a href="#profile">Edit</a></div><div id="mWatch">${skeleton(3)}</div>` : ""}
+  <div class="section-title"><h3>Benchmarks</h3></div><div id="mBench" class="mk-tiles">${skeleton(5)}</div>
+  ${rivalTickerList().length ? `<div class="section-title"><h3>Your rivals</h3><a href="#watch">Competitor Watch →</a></div><div id="mRivals" class="mk-tiles">${skeleton(5)}</div>` : ""}
+  ${profile.stock_tickers.length ? `<div class="section-title"><h3>Your watchlist</h3><a href="#profile">Edit</a></div><div id="mWatch" class="mk-tiles">${skeleton(3)}</div>` : ""}
   <p class="note">Prices from Yahoo Finance and may be delayed by 15 minutes or more. One-month trend shown. Not investment advice.</p>${foot()}`;
 
 let lastQuotes = [];
@@ -736,7 +737,7 @@ const dstr = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", 
 const tstr = (t, range) => !t ? "" : range === "1d" ? new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
   : range === "5d" ? new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : dstr(t);
 function openStock(sym, name) {
-  stockSym = sym; stockName = name || sym;
+  stockSym = sym; stockName = name || sym; stkShape = null; stk = null;
   openSheet(`<div class="stk-head"><div><h3 id="sheetTitle">${esc(stockName)}</h3><p class="sub" id="stkSub">${esc(sym)}</p></div></div>
     <div class="seg stk-seg" role="group" aria-label="Period" id="stkSeg">${RANGE_LABELS.map(([r, l]) => `<button data-sact="stockrange" data-r="${r}" aria-pressed="${stockRange === r}">${l}</button>`).join("")}</div>
     <div id="stkBody" class="stk-body">${skeleton(4)}</div>
@@ -768,12 +769,12 @@ async function loadStock() {
   const sym = stockSym, range = stockRange;
   const p = stockFetch(sym, range);
   // Keep the current chart on screen, dimmed, until the new period arrives.
-  const t = setTimeout(() => box.classList.add("stk-busy"), 120);
+  const t = setTimeout(() => box.classList.add("stk-busy"), 250);
   const d = await p;
   clearTimeout(t);
   if (!$("stkBody") || sym !== stockSym || range !== stockRange) return;
   box.classList.remove("stk-busy");
-  if (d.error) { box.innerHTML = `<p class="empty">No price history for this period right now. Try another period, or open Yahoo Finance below.</p>`; return; }
+  if (d.error) { stkShape = null; stk = null; box.innerHTML = `<p class="empty">No price history for this period right now. Try another period, or open Yahoo Finance below.</p>`; return; }
   stockData = d;
   $("stkSub").textContent = [d.symbol, d.exchange, d.currency].filter(Boolean).join(" · ");
   const pts = d.points, W_ = 640, H = 220, padT = 12, padB = 8;
@@ -786,43 +787,81 @@ async function loadStock() {
   const y = v => padT + (mx - v) / ((mx - mn) || 1) * (H - padT - padB);
   const up = (d.change || 0) >= 0, col = up ? "var(--up)" : "var(--down)";
   const xy = pts.map((p, i) => [x(p, i), y(p[1])]);
-  const line = xy.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(" ");
-  const area = `M0,${H} L${line.replace(/ /g, " L")} L${W_},${H} Z`;
   const baseY = range === "1d" && d.base ? y(d.base) : null;
-  box.innerHTML = `
-    <div class="stk-top"><span class="px" id="stkPx">${fmt(d.price)}</span>
-      <span class="stk-chg ${up ? "up" : "down"}" id="stkChg">${up ? "▲" : "▼"} ${fmt(Math.abs(d.change || 0))}%</span></div>
-    <div class="stk-when meta" id="stkWhen">${range === "1d" ? "Today, from yesterday's close" : `Over ${RANGE_NAME[range]}`}</div>
+  const per = range === "1d" ? "Day" : RANGE_NAME[range].replace(/^\w/, c => c.toUpperCase());
+  const when = range === "1d" ? "Today, from yesterday's close" : `Over ${RANGE_NAME[range]}`;
+  const stats = `
+      <div class="st"><span class="st-l">${per} high</span><b>${fmt(d.high && d.high.v)}</b><span class="meta">${esc(tstr(d.high && d.high.t, range))}</span></div>
+      <div class="st"><span class="st-l">${per} low</span><b>${fmt(d.low && d.low.v)}</b><span class="meta">${esc(tstr(d.low && d.low.t, range))}</span></div>
+      ${d.dayHigh != null ? `<div class="st wide"><span class="st-l">Today's range</span>${rangeBar(d.dayLow, d.dayHigh, d.price)}</div>` : ""}
+      ${d.yearHigh != null ? `<div class="st wide"><span class="st-l">52-week range</span>${rangeBar(d.yearLow, d.yearHigh, d.price)}
+        ${d.price ? `<span class="meta">${fmt(Math.abs((d.price / d.yearHigh - 1) * 100), 1)}% below the 52-week high</span>` : ""}</div>` : ""}`;
+  const chgTxt = `${up ? "▲" : "▼"} ${fmt(Math.abs(d.change || 0))}%`;
+  stk = { xy, W_, H, d, range, px: fmt(d.price), chg: chgTxt, cls: `stk-chg ${up ? "up" : "down"}`, when };
+  if (!$("stkSvg")) {
+    // First draw: build the chart once. Later periods only change its contents.
+    box.innerHTML = `
+    <div class="stk-top"><span class="px" id="stkPx"></span><span id="stkChg"></span></div>
+    <div class="stk-when meta" id="stkWhen"></div>
     <div class="stk-wrap" id="stkWrap">
-      <svg class="stk-chart" id="stkSvg" viewBox="0 0 ${W_} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(stockName)} price over ${RANGE_NAME[range]}. Touch and drag to read prices.">
-        <defs><linearGradient id="stkFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-        ${baseY != null ? `<line x1="0" x2="${W_}" y1="${baseY}" y2="${baseY}" class="stk-base" vector-effect="non-scaling-stroke"/>` : ""}
-        <path d="${area}" fill="url(#stkFill)"/>
-        <polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <svg class="stk-chart" id="stkSvg" viewBox="0 0 ${W_} ${H}" preserveAspectRatio="none" role="img">
+        <defs><linearGradient id="stkFill" x1="0" x2="0" y1="0" y2="1"><stop id="stkS1" offset="0" stop-opacity=".22"/><stop id="stkS2" offset="1" stop-opacity="0"/></linearGradient></defs>
+        <line id="stkBase" x1="0" x2="${W_}" class="stk-base" vector-effect="non-scaling-stroke"/>
+        <path id="stkArea" fill="url(#stkFill)"/>
+        <path id="stkLine" fill="none" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
         <line id="stkX" class="stk-x" x1="0" x2="0" y1="0" y2="${H}" vector-effect="non-scaling-stroke" visibility="hidden"/>
       </svg>
       <span class="stk-dot" id="stkDot" hidden></span>
       <div class="stk-tip" id="stkTip" hidden></div>
     </div>
-    <div class="stk-axis meta"><span>${esc(tstr(t0, range))}</span><span>${esc(tstr(t1, range))}</span></div>
-    <div class="stk-stats">
-      <div class="st"><span class="st-l">${range === "1d" ? "Day" : RANGE_NAME[range].replace(/^\w/, c => c.toUpperCase())} high</span><b>${fmt(d.high && d.high.v)}</b><span class="meta">${esc(tstr(d.high && d.high.t, range))}</span></div>
-      <div class="st"><span class="st-l">${range === "1d" ? "Day" : RANGE_NAME[range].replace(/^\w/, c => c.toUpperCase())} low</span><b>${fmt(d.low && d.low.v)}</b><span class="meta">${esc(tstr(d.low && d.low.t, range))}</span></div>
-      ${d.dayHigh != null ? `<div class="st wide"><span class="st-l">Today's range</span>${rangeBar(d.dayLow, d.dayHigh, d.price)}</div>` : ""}
-      ${d.yearHigh != null ? `<div class="st wide"><span class="st-l">52-week range</span>${rangeBar(d.yearLow, d.yearHigh, d.price)}
-        ${d.price ? `<span class="meta">${fmt(Math.abs((d.price / d.yearHigh - 1) * 100), 1)}% below the 52-week high</span>` : ""}</div>` : ""}
-    </div>
-    <p class="meta stk-note">Prices in ${esc(d.currency)} from Yahoo Finance; may be delayed. ${d.time ? `Last price ${esc(timeAgo(d.time))}.` : ""}</p>`;
-  box.querySelector(".stk-chart").classList.add("stk-in");
-  scrubStock(xy, W_, H);
+    <div class="stk-axis meta"><span id="stkA0"></span><span id="stkA1"></span></div>
+    <div class="stk-stats" id="stkStats"></div>
+    <p class="meta stk-note" id="stkNote"></p>`;
+    scrubStock();
+  }
+  $("stkPx").textContent = stk.px; $("stkChg").className = stk.cls; $("stkChg").textContent = chgTxt; $("stkWhen").textContent = when;
+  $("stkSvg").setAttribute("aria-label", `${stockName} price over ${RANGE_NAME[range]}. Touch and drag to read prices.`);
+  ["stkS1", "stkS2"].forEach(id => $(id).setAttribute("stop-color", col));
+  $("stkLine").setAttribute("stroke", col);
+  const bl = $("stkBase"); bl.style.display = baseY == null ? "none" : ""; if (baseY != null) { bl.setAttribute("y1", baseY); bl.setAttribute("y2", baseY); }
+  $("stkA0").textContent = tstr(t0, range); $("stkA1").textContent = tstr(t1, range);
+  $("stkStats").innerHTML = stats;
+  $("stkNote").textContent = `Prices in ${d.currency} from Yahoo Finance; may be delayed. ${d.time ? `Last price ${timeAgo(d.time)}.` : ""}`;
+  morphLine(xy, W_, H);
+}
+// The line glides from the old period's shape to the new one instead of being redrawn.
+let stk = null, stkShape = null, stkAnim = 0;
+function resample(xy, n) {
+  const out = [];
+  for (let k = 0; k < n; k++) { const f = (k / (n - 1)) * (xy.length - 1), a = Math.floor(f), b = Math.min(xy.length - 1, a + 1), t = f - a; out.push([xy[a][0] + (xy[b][0] - xy[a][0]) * t, xy[a][1] + (xy[b][1] - xy[a][1]) * t]); }
+  return out;
+}
+function drawShape(pts, W_, H) {
+  const line = "M" + pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(" L");
+  $("stkLine").setAttribute("d", line);
+  $("stkArea").setAttribute("d", `M0,${H} L${line.slice(1)} L${W_},${H} Z`);
+}
+function morphLine(xy, W_, H) {
+  cancelAnimationFrame(stkAnim);
+  const N = 160, to = resample(xy, N), from = stkShape && !matchMedia("(prefers-reduced-motion: reduce)").matches ? stkShape : null;
+  if (!from) { stkShape = to; drawShape(xy, W_, H); return; }
+  const start = performance.now(), dur = 320, ease = t => 1 - Math.pow(1 - t, 3);
+  const step = now => {
+    if (!$("stkLine")) return;
+    const t = Math.min(1, (now - start) / dur), e = ease(t);
+    stkShape = from.map(([a, b], k) => [a + (to[k][0] - a) * e, b + (to[k][1] - b) * e]);
+    if (t < 1) { drawShape(stkShape, W_, H); stkAnim = requestAnimationFrame(step); }
+    else { stkShape = to; drawShape(xy, W_, H); }
+  };
+  stkAnim = requestAnimationFrame(step);
 }
 // Touch or hover the chart to read the price and date at any point, like the iPhone Stocks app.
-function scrubStock(xy, W_, H) {
-  const wrap = $("stkWrap"), svg = $("stkSvg"); if (!wrap || !stockData) return;
-  const d = stockData, range = stockRange, pts = d.points;
+function scrubStock() {
+  const wrap = $("stkWrap"), svg = $("stkSvg"); if (!wrap) return;
   const px = $("stkPx"), chg = $("stkChg"), when = $("stkWhen"), tip = $("stkTip"), dot = $("stkDot"), vx = $("stkX");
-  const rest = { px: px.textContent, chg: chg.textContent, cls: chg.className, when: when.textContent };
   const show = e => {
+    if (!stk) return;
+    const { xy, W_, H, d, range } = stk, pts = d.points;
     const r = svg.getBoundingClientRect();
     const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * W_;
     let i = 0, best = Infinity; xy.forEach(([a], k) => { const dd = Math.abs(a - fx); if (dd < best) { best = dd; i = k; } });
@@ -837,7 +876,7 @@ function scrubStock(xy, W_, H) {
     chg.className = `stk-chg ${pct >= 0 ? "up" : "down"}`; chg.textContent = `${pct >= 0 ? "▲" : "▼"} ${fmt(Math.abs(pct))}%`;
     when.textContent = range === "1d" ? `At ${tstr(p[0], range)}, from yesterday's close` : `On ${tstr(p[0], range)}, since ${tstr(pts[0][0], range)}`;
   };
-  const hide = () => { vx.setAttribute("visibility", "hidden"); dot.hidden = true; tip.hidden = true; px.textContent = rest.px; chg.textContent = rest.chg; chg.className = rest.cls; when.textContent = rest.when; };
+  const hide = () => { vx.setAttribute("visibility", "hidden"); dot.hidden = true; tip.hidden = true; if (stk) { px.textContent = stk.px; chg.textContent = stk.chg; chg.className = stk.cls; when.textContent = stk.when; } };
   svg.addEventListener("pointerdown", e => { svg.setPointerCapture(e.pointerId); show(e); });
   svg.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) show(e); });
   svg.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") hide(); });
@@ -852,11 +891,17 @@ function rivalTickerList() {
 }
 const privateRivals = () => (profile.watch || []).filter(c => !c.ticker).map(c => W.names(c)[0]);
 async function fillRivalQuotes(force) {
-  const box = $("mRivals"), list = rivalTickerList(); if (!box) return;
-  const parts = [];
-  for (let i = 0; i < list.length; i += 16) { const d = document.createElement("div"); box.appendChild(d); parts.push([d, list.slice(i, i + 16)]); }
-  box.innerHTML = ""; parts.forEach(([d]) => box.appendChild(d));
-  await Promise.all(parts.map(([d, l]) => fillQuotes(d, l, force)));
+  const box = $("mRivals"); if (!box) return;
+  await fillQuotes(box, rivalTickerList(), force);
+  // Privately held rivals have no share price, but still belong in the list.
+  if (box.isConnected) box.insertAdjacentHTML("beforeend", (profile.watch || []).filter(c => !c.ticker).map(c => `<div class="mkt priv"><div class="mkt-n">${logo(c.site, 28)}<div><b>${esc(W.names(c)[0])}</b><div class="meta">Private · not listed</div></div></div></div>`).join(""));
+}
+let mTimer = null;
+function fillMarkets(force) {
+  if (!$("mBench")) { clearInterval(mTimer); mTimer = null; return; }
+  fillQuotes($("mBench"), MARKETS, force); fillRivalQuotes(force);
+  if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), force, true);
+  if (!mTimer) mTimer = setInterval(() => fillMarkets(true), 60000);
 }
 async function fillQuotes(box, list, force, compact) {
   try {
@@ -898,9 +943,11 @@ function tickerName(sym, fallback) {
 }
 
 
+// You and every listed rival, plus anything on the watchlist.
+const mineTickers = () => [...new Set([...rivalTickerList().map(x => x[0]), ...(profile.company_ticker ? [profile.company_ticker] : []), ...profile.stock_tickers])];
 function finTickers() {
-  if (finSet === "bell" || !profile.stock_tickers.length) return BELLWETHERS;
-  return profile.stock_tickers;
+  if (finSet === "bell" || !mineTickers().length) return BELLWETHERS;
+  return mineTickers();
 }
 
 PAGES.earnings = () => `
@@ -908,9 +955,9 @@ PAGES.earnings = () => `
   <div class="page-head"><div class="kicker">Results</div><h2>Company Financials</h2>
   <p class="lede">Latest reported results: revenue, EBITDA, margins and growth. Quarterly where the company reports quarters, otherwise its latest full year.</p></div>
   <div class="seg" role="group" aria-label="Which companies" style="margin-top:16px">
-    <button data-act="finset" data-set="mine" aria-pressed="${finSet === "mine" && profile.stock_tickers.length > 0}" ${profile.stock_tickers.length ? "" : "disabled"}>You &amp; rivals</button>
-    <button data-act="finset" data-set="bell" aria-pressed="${finSet === "bell" || !profile.stock_tickers.length}">Bellwethers</button></div>
-  ${profile.stock_tickers.length ? "" : `<p class="meta">Add your company's and rivals' tickers in <a href="#profile" class="linkbtn">Profile</a> to compare yourselves.</p>`}
+    <button data-act="finset" data-set="mine" aria-pressed="${finSet === "mine" && mineTickers().length > 0}" ${mineTickers().length ? "" : "disabled"}>You &amp; rivals</button>
+    <button data-act="finset" data-set="bell" aria-pressed="${finSet === "bell" || !mineTickers().length}">Bellwethers</button></div>
+  ${mineTickers().length ? "" : `<p class="meta">Add your company's and rivals' tickers in <a href="#profile" class="linkbtn">Profile</a> to compare yourselves.</p>`}
   <div class="seg" role="group" aria-label="Sort by" style="margin-top:4px">
     ${[["growth", "Growth"], ["net", "Net %"], ["ebitda", "EBITDA %"], ["size", "Size"]].map(([k, l]) => `<button data-act="finsort" data-sort="${k}" aria-pressed="${finSort === k}">${l}</button>`).join("")}</div>
   <div class="btnrow"><button class="btn" data-act="finai">Explain these results for me</button></div>
@@ -921,8 +968,12 @@ async function fillEarnings(force) {
   const box = $("finBox"); if (!box) return;
   const syms = finTickers();
   try {
-    const [f, q] = await Promise.all([getJSON(`/api/fundamentals?s=${encodeURIComponent(syms.join(","))}`), fetchQuotes(syms, force).catch(() => [])]);
-    finRows = (f.companies || []).map(c => {
+    // Results come 12 companies at a time.
+    const parts = []; for (let i = 0; i < syms.length; i += 12) parts.push(syms.slice(i, i + 12));
+    const [fs, q] = await Promise.all([Promise.all(parts.map(p => getJSON(`/api/fundamentals?s=${encodeURIComponent(p.join(","))}`).catch(() => ({ companies: p.map(symbol => ({ symbol, error: "unavailable" })) })))), fetchQuotes(syms, force).catch(() => [])]);
+    const f = { companies: fs.flatMap(x => x.companies || []) };
+    if (!$("finBox")) return;
+    finRows = f.companies.map(c => {
       const qq = q.find(x => x.symbol === c.symbol) || {};
       const name = tickerName(c.symbol, qq.name && !/^\^/.test(qq.name) ? qq.name : c.symbol);
       const h = c.history || [], L = h[0] || {}, cur = c.currency || qq.currency;
@@ -958,7 +1009,7 @@ function renderFin() {
         <div><dt>EBITDA</dt><dd class="num">${money(r.ebitda, r.cur)}</dd><dd class="meta">${pctTxt(r.em)} margin</dd></div>
         <div><dt>Operating</dt><dd class="num">${money(r.op, r.cur)}</dd><dd class="meta">${pctTxt(r.om)} margin</dd></div>
         <div><dt>Net profit</dt><dd class="num ${r.net < 0 ? "down" : ""}">${money(r.net, r.cur)}</dd><dd class="meta">${pctTxt(r.nm)} margin</dd></div>
-      </dl></div>`).join("") || `<p class="empty">No companies to show.</p>`;
+      </dl></div>`).join("") + (finSet !== "bell" && privateRivals().length ? `<p class="note fin-priv">Privately held, so no published figures: ${esc(privateRivals().join(", "))}.</p>` : "") || `<p class="empty">No companies to show.</p>`;
 }
 
 // ---------- rates board ----------
@@ -1096,7 +1147,7 @@ async function fillDeals(force) {
     box.innerHTML = (sized.length ? `<div class="section-title"><h3>Biggest this week</h3></div>
       <ol class="hbars">${sized.map(x => { const i = reg(x); return `<li><div class="hb-t"><a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(x.title)))}</a><span class="meta">${esc(x.source)} · ${esc(timeAgo(x.time))}</span></div>
         <div class="hb-b"><i style="width:${Math.max(4, (x.usd / max) * 100)}%"></i><b>${usd(x.usd)}</b><button class="why" data-act="story" data-i="${i}">For me →</button></div></li>`; }).join("")}</ol>` : "") +
-      res.groups.filter(g => g.items.length).map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new this week.</p>`}`).join("");
+      res.groups.filter(g => g.items.length).map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3, isWide() && k === 0)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new this week.</p>`}`).join("");
   } catch { box.innerHTML = `<p class="empty">Couldn't load deals right now.</p>`; }
 }
 
@@ -1111,14 +1162,24 @@ PAGES.expansion = () => `
 async function fillExpansion(force) {
   const box = $("expBox"); if (!box) return;
   try {
-    const res = await fetchDesk("expansion", force); deskCache.expansion = res;
-    const counts = {};
-    deskItems(res).forEach(it => { const c = cityOf(it.title); if (c) counts[c] = (counts[c] || 0) + 1; });
-    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8), max = top.length ? top[0][1] : 1;
-    box.innerHTML = (top.length ? `<div class="section-title"><h3>Where the action is</h3><span class="meta">mentions, last 14 days</span></div>
-      <ol class="hbars city">${top.map(([c, n]) => `<li><div class="hb-b"><span class="hb-l">${esc(c)}</span><i style="width:${(n / max) * 100}%"></i><b>${n}</b></div></li>`).join("")}</ol>` : "") +
-      res.groups.filter(g => g.items.length).map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new in the last two weeks.</p>`}`).join("");
+    deskCache.expansion = await fetchDesk("expansion", force);
+    expCity = "";
+    renderExpansion();
   } catch { box.innerHTML = `<p class="empty">Couldn't load expansions right now.</p>`; }
+}
+// "Where the action is": one tile per city with its number of stories. Tapping a city shows only its stories.
+let expCity = "";
+function renderExpansion() {
+  const box = $("expBox"), res = deskCache.expansion; if (!box || !res) return;
+  const counts = {};
+  deskItems(res).forEach(it => { const c = cityOf(it.title); if (c) counts[c] = (counts[c] || 0) + 1; });
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+  const pick = it => !expCity || cityOf(it.title) === expCity;
+  const groups = res.groups.map(g => ({ ...g, items: g.items.filter(pick) })).filter(g => g.items.length);
+  const wide = isWide();
+  box.innerHTML = (top.length ? `<div class="section-title"><h3>Where the action is</h3><span class="meta">stories in the last 14 days${expCity ? ` · <button class="linkbtn" data-act="cityf" data-c="">Show all cities</button>` : ""}</span></div>
+      <div class="city-tiles">${top.map(([c, n], i) => `<button class="ct${i === 0 ? " ct-top" : ""}" data-act="cityf" data-c="${esc(c)}" aria-pressed="${expCity === c}"><b>${n}</b><span>${esc(c)}</span></button>`).join("")}</div>` : "") +
+    groups.map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div><ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3, wide && k === 0)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}`).join("");
 }
 
 // ---------- strategy lab ----------
@@ -1414,7 +1475,7 @@ function renderWatch() {
   const list = watchList();
   const items = watchData.items;
   const block = (title, its, sub, empty) => `<div class="section-title"><h3>${esc(title)}</h3>${sub ? `<span class="meta">${esc(sub)}</span>` : ""}</div>
-    ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
+    ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 3, isWide() && k === 0)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
   let html;
   const ranked = arr => [...arr].sort((a, b) => (b.time || 0) - (a.time || 0));
   if (watchView === "topic") {
@@ -1431,7 +1492,7 @@ function renderWatch() {
       const c = list[ci], its = ranked(items.filter(i => i.ci === ci));
       return `<div class="section-title"><h3 class="h-logo">${logo(c.site, 26)}${esc(W.names(c).join(" / "))}</h3><button data-act="watchone" data-ci="${ci}">What are they up to?</button></div>
         ${c.site ? `<p class="meta" style="margin:2px 0 0"><a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>${c.ticker ? ` · ${esc(c.ticker)}` : ""}</p>` : ""}
-        <ul class="stories">${its.map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}`;
+        <ul class="stories">${its.map((it, k) => storyLi(it, false, k >= 3, isWide() && k === 0)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}`;
     }).join("");
     // Rivals the press hasn't covered in 90 days: one compact list, each with a one-tap deeper search.
     if (still.length) html += `<div class="section-title"><h3>Quiet in the press</h3><span class="meta">no coverage in 90 days</span></div>
@@ -1535,8 +1596,7 @@ function go() {
   if (r === "lab") fillLab();
   if (r === "costs") fillCosts();
   if (r === "reports") fillReport();
-  if (r === "markets") fillTape();
-  if (r === "markets") { fillQuotes($("mBench"), MARKETS); fillRivalQuotes(); if ($("mWatch")) fillQuotes($("mWatch"), profile.stock_tickers.map(t => [t, t]), false, true); }
+  if (r === "markets") fillMarkets();
 }
 
 function nav(h) { if (location.hash === h) go(); else location.hash = h; }
@@ -1608,6 +1668,7 @@ view.addEventListener("click", e => {
   else if (a === "reportai") launch(P.reportBrief(profile, REPORTS[reportId].name, reportText), REPORTS[reportId].name);
   else if (a === "reportcopy") { copyText(reportText); toast("Report copied as text."); logAct(`Copied ${REPORTS[reportId].name}`); }
   else if (a === "hide") { hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} const li = b.closest("li"); if (li) li.remove(); toast("Hidden. It won't show again on this phone."); }
+  else if (a === "cityf") { expCity = expCity === b.dataset.c ? "" : b.dataset.c; renderExpansion(); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
   else if (a === "refresh") {
