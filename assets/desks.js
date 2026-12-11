@@ -97,11 +97,17 @@ export function searches(id, p) {
     case "rivals":
       return []; // Rivals are searched by Competitor Watch.
     case "people": {
-      const people = (p.people || []).slice(0, 24).map(person).filter(x => x.name)
-        .map(x => ({ q: `"${x.name}"${x.org ? ` ${x.org}` : ""}`, days: 30, label: x.name, person: x.org ? `${x.name} (${x.org})` : x.name, must: "person", name: x.name, org: x.org, ...guard(p) }));
-      return [...people,
-        { q: `${i} appointed`, days: 14, label: "Leadership changes in your industry", must: "lead" },
-        { q: `${i} CEO OR "managing director" OR chairman`, days: 14, label: "Leadership changes in your industry", must: "lead" }];
+      // Leadership news by topic, never one section per person: nobody has time to curate a list.
+      const g = guard(p), words = industryWords(p), iq = industryQueries(p).slice(0, 3);
+      const LEADQ = '(appoints OR appointed OR names OR "new CEO" OR "steps down" OR resigns OR "chief executive" OR "managing director")';
+      const rivals = [...new Set([...(p.watch || []).map(c => String(c.name || "").split("/")[0].trim()), ...(p.competitors || [])].filter(Boolean))];
+      const ppl = (p.people || []).slice(0, 24).map(person).filter(x => x.name);
+      const chunk = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) : o.push([x]), o), []);
+      return [
+        ...iq.map(q => ({ q: `(${q}) ${LEADQ}`, days: 30, label: "Leadership moves in your industry", must: "fieldlead", ...g, field: words })),
+        ...chunk(rivals, 6).map(c => ({ q: `(${c.map(n => `"${n}"`).join(" OR ")}) ${LEADQ}`, days: 60, label: "At your rivals", must: "anylead", names: c, ...g })),
+        ...chunk(ppl, 5).map(c => ({ q: c.map(x => `"${x.name}"`).join(" OR "), days: 60, label: "Leaders you track, in the news", must: "anyperson", names: c.map(x => x.name), ...g })),
+        { q: `${country} (appoints OR appointed) (CEO OR "managing director" OR CFO OR chairman)`, days: 7, label: `Top appointments in ${country}`, must: "lead" }];
     }
     case "industry": {
       // Global by default: the reader's rivals and customers are worldwide. One search is kept local.
@@ -246,6 +252,10 @@ export function keep(must, title, name, ctx, g = {}) {
   // The reader's own list of look-alike meanings ("motor neurone disease") always wins.
   if ((g.clash || []).some(c => lt.includes(c))) return false;
   if (must === "lead") return LEAD.test(t);
+  // A leadership story that names one of these companies or people.
+  if (must === "anylead") return LEAD.test(t) && (g.names || []).some(n => nameIn(t, n));
+  if (must === "anyperson") return !offTopic(t, g.allow) && (g.names || []).some(n => { const last = n.trim().split(/\s+/).pop().toLowerCase(); return last.length > 2 && new RegExp(`(^|[^a-z])${esc(last)}([^a-z]|$)`).test(lt); });
+  if (must === "fieldlead") return LEAD.test(t) && (!g.field || !g.field.length || !!fieldHit(t, g.field));
   // Industry stories must name something in the reader's field, not just match a loose search.
   if (g.field && g.field.length && !fieldHit(t, g.field)) return false;
   if (must === "field") return !offTopic(t, g.allow);

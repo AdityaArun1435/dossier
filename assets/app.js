@@ -6,6 +6,7 @@ import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
 import * as LAB from "./lab.js";
 import * as W from "./watch.js";
+import { COMPANIES } from "./companies.js";
 const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india|the|and)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 // ---------- small helpers ----------
@@ -83,7 +84,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v25:";
+const CACHE_V = "v26:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -289,17 +290,25 @@ const hiddenSet = (() => { try { return new Set(JSON.parse(localStorage.getItem(
 const hkey = t => String(t || "").toLowerCase().slice(0, 70);
 // Company names in headlines are set in bold: rivals, the reader's company, competitors and clients.
 let nameRe = null, nameKey = "";
+// Company names in headlines are set in bold: the reader's rivals and clients, well-known companies,
+// and any name that ends like a company ("... Bank", "... Labs", "... Ltd").
+const CO_SUFFIX = "(?:Ltd|Limited|Inc|Corp|Corporation|Group|Bank|Labs|Laboratories|Technologies|Pharma|Pharmaceuticals|Holdings|Industries|Motors|Capital|Partners|Ventures|Systems|Solutions|Healthcare|Biosciences|Biologics|Therapeutics|Energy|Finance|Insurance|Airlines|Steel|Cements?|Securities|AMC|Scientific|Diagnostics|Lifesciences|Enterprises|Electronics|Biotech|Logistics|Foods|Chemicals|plc|SA|AG|SE|NV)";
 function boldNames(html) {
   if (!profile) return html;
-  const names = [...watchList().flatMap(c => W.names(c)), profile.company, ...(profile.competitors || []), ...(profile.clients_or_partners || [])]
-    .map(n => String(n || "").replace(/\b(limited|ltd|pvt|private|inc|plc|group|global|scientific|laboratories)\.?$/i, "").trim()).filter(n => n.length >= 3);
-  const key = names.join("|");
+  const mine = [...watchList().flatMap(c => W.names(c)), profile.company, ...(profile.competitors || []), ...(profile.clients_or_partners || [])]
+    .map(n => String(n || "").replace(/\b(limited|ltd|pvt|private|inc|plc|group|global|scientific|laboratories)\.?$/i, "").trim()).filter(n => n.length >= 2);
+  const key = mine.join("|");
   if (key !== nameKey) {
     nameKey = key;
-    const parts = [...new Set(names.map(n => esc(n)))].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    nameRe = parts.length ? new RegExp(`(^|[^\\w&;])(${parts.join("|")})(?![\\w])`, "gi") : null;
+    const rx = n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const known = [...new Set([...mine, ...COMPANIES])].sort((a, b) => b.length - a.length).map(rx);
+    // One pass: a run of capitalised words ending in a company word, or a known name. Case matters, so "element of" stays plain.
+    // Leading words that can't start a company name ("Why", "Shares Of") are skipped.
+    const stop = "(?!(?:Why|How|What|When|Where|Who|The|A|An|Of|As|In|On|At|For|To|And|Or|OR|AND|After|Before|Over|With|From|By|Into|Shares|Stock|Stocks|Is|Are|Was|Will|Can|Could|New|Top|Here|Here's|Update|Exclusive|Breaking|Watch|Inside|Big|India|Indian|US|UK|Global|Q[1-4])\\b)";
+    const word = `(?:${stop}[A-Z][\\w'’.-]*|&amp;)`;
+    nameRe = new RegExp(`(^|[^\\w&;>])((?:${word}\\s){1,3}${CO_SUFFIX}|${known.join("|")})(?![\\w])`, "g");
   }
-  return nameRe ? html.replace(nameRe, (m, pre, name) => `${pre}<strong>${name}</strong>`) : html;
+  return html.replace(nameRe, (m, pre, name) => `${pre}<strong>${name}</strong>`);
 }
 function storyLi(it, showDesk, hidden) {
   const i = reg(it);
@@ -403,7 +412,7 @@ async function fillFront(force) {
   if (!$("frontNews")) return;
   frontCache = secs.flatMap(x => x.items);
   if (!frontCache.length) { box.innerHTML = `<p class="empty">Couldn't load headlines just now. Check your connection, then <button class="linkbtn" data-act="refresh">try again</button>.</p>`; return; }
-  box.innerHTML = secs.map(sec => `
+  box.innerHTML = secs.filter(sec => sec.items.length || sec.failed).map(sec => `
     <section class="fsec" aria-labelledby="fs-${sec.id}">
       <div class="section-title"><h3 id="fs-${sec.id}">${esc(sec.title)}</h3><a href="${deskHref(sec.id)}">See all →</a></div>
       ${sec.items.length ? `<ul class="stories">${sec.items.map(it => storyLi(it, true)).join("")}</ul>` : sec.failed ? `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>` : `<p class="empty">Nothing new from verified sources today.</p>`}
@@ -578,11 +587,12 @@ async function fillDesk(id, force) {
   if (id === "people") fillTrack();
   // People with no news this month are listed once at the end, not as empty sections.
   const quiet = res.groups.filter(g => g.person && !g.items.length && !g.error).map(g => g.label);
-  const shown = res.groups.filter(g => !(g.person && !g.items.length && !g.error));
+  // Only sections with news are shown; a search that found nothing just isn't listed.
+  const shown = res.groups.filter(g => g.items.length || (g.error && !res.groups.some(x => x.items.length)));
   box.innerHTML = shown.map(g => `
     <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
     ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
-      : `<p class="empty">${g.error ? "Couldn't reach the news feed for this search." : "No coverage from verified outlets in this period."}</p>`}`).join("")
+      : `<p class="empty">Couldn't reach the news feed. <button class="linkbtn" data-act="refresh">Try again</button></p>`}`).join("")
     + (quiet.length ? `<p class="note">No news this month about ${esc(quiet.join(", "))}.</p>` : "")
     + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
@@ -843,7 +853,7 @@ async function fillRates() {
     newsJSON(`/api/news?${qs}&days=30&n=2`).then(d => banks.forEach(b => {
       const el = $(`lat-${b.id}`); if (!el) return;
       const r = (d.results || []).find(x => x.q === b.news); const it = r && r.items[0];
-      el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${esc(it.title)}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline in the last 30 days.</span>`;
+      el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline in the last 30 days.</span>`;
     })).catch(() => {});
   } catch { box.innerHTML = `<p class="empty">Couldn't load the rates board.</p>`; }
   const ys = $("yieldStrip");
@@ -949,9 +959,9 @@ async function fillDeals(force) {
     const sized = uniqDeals(all.filter(x => x.usd)).slice(0, 10);
     const max = sized.length ? sized[0].usd : 1;
     box.innerHTML = (sized.length ? `<div class="section-title"><h3>Biggest this week</h3></div>
-      <ol class="hbars">${sized.map(x => { const i = reg(x); return `<li><div class="hb-t"><a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">${esc(x.title)}</a><span class="meta">${esc(x.source)} · ${esc(timeAgo(x.time))}</span></div>
+      <ol class="hbars">${sized.map(x => { const i = reg(x); return `<li><div class="hb-t"><a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(x.title)))}</a><span class="meta">${esc(x.source)} · ${esc(timeAgo(x.time))}</span></div>
         <div class="hb-b"><i style="width:${Math.max(4, (x.usd / max) * 100)}%"></i><b>${usd(x.usd)}</b><button class="why" data-act="story" data-i="${i}">For me →</button></div></li>`; }).join("")}</ol>` : "") +
-      res.groups.map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new this week.</p>`}`).join("");
+      res.groups.filter(g => g.items.length).map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new this week.</p>`}`).join("");
   } catch { box.innerHTML = `<p class="empty">Couldn't load deals right now.</p>`; }
 }
 
@@ -972,7 +982,7 @@ async function fillExpansion(force) {
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8), max = top.length ? top[0][1] : 1;
     box.innerHTML = (top.length ? `<div class="section-title"><h3>Where the action is</h3><span class="meta">mentions, last 14 days</span></div>
       <ol class="hbars city">${top.map(([c, n]) => `<li><div class="hb-b"><span class="hb-l">${esc(c)}</span><i style="width:${(n / max) * 100}%"></i><b>${n}</b></div></li>`).join("")}</ol>` : "") +
-      res.groups.map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new in the last two weeks.</p>`}`).join("");
+      res.groups.filter(g => g.items.length).map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new in the last two weeks.</p>`}`).join("");
   } catch { box.innerHTML = `<p class="empty">Couldn't load expansions right now.</p>`; }
 }
 
@@ -1075,7 +1085,7 @@ PAGES.reports = () => `
   <article class="report" id="reportBox">${skeleton(10)}</article>${foot()}`;
 
 const mini = (title, rows, max) => `<div class="section-title"><h3>${esc(title)}</h3></div><ol class="hbars wf">${rows.map(([n, v, label]) => `<li><div class="hb-b"><span class="hb-l">${esc(n)}</span><i class="${v < 0 ? "neg" : ""}" style="width:${Math.min(Math.abs(v) / (max || 1), 1) * 55}%"></i><b>${esc(label)}</b></div></li>`).join("")}</ol>`;
-const headList = (title, items, n = 5) => `<div class="section-title"><h3>${esc(title)}</h3></div>${items.length ? `<ul class="stories">${items.slice(0, n).map(it => storyLi(it, !!it.deskName)).join("")}</ul>` : `<p class="empty">Nothing new.</p>`}`;
+const headList = (title, items, n = 5) => !items.length ? "" : `<div class="section-title"><h3>${esc(title)}</h3></div>${items.length ? `<ul class="stories">${items.slice(0, n).map(it => storyLi(it, !!it.deskName)).join("")}</ul>` : `<p class="empty">Nothing new.</p>`}`;
 
 async function fillReport() {
   const box = $("reportBox"); if (!box) return;
@@ -1278,14 +1288,20 @@ function renderWatch() {
     html = top.length ? `<div class="section-title"><h3>Top for you</h3><span class="meta">most relevant to ${esc(profile.company)}</span></div><ul class="stories">${top.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">No verified news about your rivals in this period.</p>`;
     html += W.CATS.map(c => { const its = ranked(items.filter(i => i.cat === c.id && !topKeys.has(i.link))); return its.length ? block(c.name, its, `${its.length} more`, "") : ""; }).join("");
     const quiet = list.filter((c, ci) => !items.some(i => i.ci === ci)).map(c => W.names(c)[0]);
-    if (quiet.length) html += `<p class="note">No verified news in this period: ${esc(quiet.join(", "))}. Smaller private firms publish rarely; use <b>By company</b> to ask your AI about one.</p>`;
+    if (quiet.length) html += `<p class="note">Quiet in the press: ${esc(quiet.join(", "))}. Open <b>By company</b> for a deeper search on each.</p>`;
   } else {
-    html = list.map((c, ci) => {
-      const its = ranked(items.filter(i => i.ci === ci));
+    const busy = list.map((c, ci) => ci).filter(ci => items.some(i => i.ci === ci));
+    const still = list.map((c, ci) => ci).filter(ci => !busy.includes(ci));
+    html = busy.map(ci => {
+      const c = list[ci], its = ranked(items.filter(i => i.ci === ci));
       return `<div class="section-title"><h3 class="h-logo">${logo(c.site, 26)}${esc(W.names(c).join(" / "))}</h3><button data-act="watchone" data-ci="${ci}">What are they up to?</button></div>
         ${c.site ? `<p class="meta" style="margin:2px 0 0"><a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>${c.ticker ? ` · ${esc(c.ticker)}` : ""}</p>` : ""}
-        ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${watchData.failed.includes(ci) ? "Couldn't reach the news feed for this one." : "No verified news in this period."}</p>`}`;
+        <ul class="stories">${its.map((it, k) => storyLi(it, false, k >= 3)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}`;
     }).join("");
+    // Rivals the press hasn't covered in 90 days: one compact list, each with a one-tap deeper search.
+    if (still.length) html += `<div class="section-title"><h3>Quiet in the press</h3><span class="meta">no coverage in 90 days</span></div>
+      <ul class="kp">${still.map(ci => { const c = list[ci]; return `<li>${logo(c.site, 28)}<div><b>${esc(W.names(c)[0])}</b><span>${c.site ? `<a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>` : "Private company"}</span></div>
+        <button class="btn small ghost" data-act="watchone" data-ci="${ci}">What are they up to?</button></li>`; }).join("")}</ul>`;
   }
   box.innerHTML = html + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button> · <button class="linkbtn" data-act="watchshare">Share this list</button></p>`;
 }
