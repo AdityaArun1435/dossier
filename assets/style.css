@@ -624,3 +624,23 @@ details.track[open] summary::after{content:"Hide"}
 }
 .story .sb:has(.thumb) h4{padding-right:0}
 .story:not(:has(.kicker)) .sb .thumb{margin-top:30px}
+
+/* reports: markets as tiles, biggest moves first */
+.mk-sum{margin:10px 0 0;font:400 17px/1.45 var(--serif);color:var(--ink)}
+.mt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin-top:14px}
+.mt{display:grid;grid-template-columns:1fr;gap:2px;padding:12px 14px 10px;border:1px solid var(--rule);border-radius:14px;background:var(--card);text-align:left;color:var(--ink);cursor:pointer}
+.mt:hover{border-color:var(--rule2)}
+.mt-n{grid-column:1/-1;font:500 13px var(--sans);color:var(--ink2)}
+.mt b{font:600 18px var(--sans);font-variant-numeric:tabular-nums}
+.mt em{font:600 13px var(--sans);font-style:normal;font-variant-numeric:tabular-nums}
+.mt em.up{color:var(--up)}.mt em.down{color:var(--down)}
+.mt svg{grid-column:1/-1;width:100%;height:28px;margin-top:4px}
+/* other outlets for the same story */
+.srcs{margin-top:6px;font:500 13px var(--sans)}
+.srcs summary{cursor:pointer;color:var(--mute);list-style:none;display:inline-block}
+.srcs summary::-webkit-details-marker{display:none}
+.srcs summary:hover{color:var(--ink)}
+.srcs ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.srcs a{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);text-decoration:none}
+.srcs a:hover{text-decoration:underline}
+.srcs .logo{border-radius:4px}

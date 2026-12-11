@@ -7,6 +7,7 @@ import * as P from "./prompts.js";
 import * as LAB from "./lab.js";
 import * as W from "./watch.js";
 import { COMPANIES } from "./companies.js";
+import { clusterItems } from "./cluster.js";
 const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india|the|and)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 // ---------- small helpers ----------
@@ -84,7 +85,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v27:";
+const CACHE_V = "v28:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -153,12 +154,9 @@ async function fetchDesk(id, force) {
     if (j < i) { groups[j].items.push(...groups[i].items); groups[j].error = groups[j].error && groups[i].error; groups.splice(i, 1); }
   }
   groups.forEach(g => g.items.sort((x, y) => (y.time || 0) - (x.time || 0)));
-  // Within a desk, a story appears once, in the first section that found it.
-  const inDesk = new Set();
-  groups.forEach(g => { g.items = g.items.filter(it => { const k = hkey(it.title); if (inDesk.has(k)) return false; inDesk.add(k); return true; }); });
-  // Remove the same story appearing under two searches.
-  const seen = new Set(hiddenSet);
-  groups.forEach(g => { g.items = g.items.filter(i => { const key = i.title.toLowerCase().slice(0, 70); if (seen.has(key)) return false; seen.add(key); return true; }); });
+  // Within a desk, an event appears once, in the first section that found it; other outlets' versions become "more sources".
+  const kept = [];
+  groups.forEach(g => { g.items = clusterItems(g.items.filter(i => !hiddenSet.has(hkey(i.title))), kept); kept.push(...g.items); });
   const res = { at: Date.now(), groups, failed: groups.some(g => g.error) };
   // A desk with failed searches isn't kept, so the next visit asks again instead of showing an empty page.
   if (!res.failed && groups.some(g => g.items.length)) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
@@ -208,12 +206,13 @@ async function frontSections(force) {
     data[id] = id === "rivals" ? await fetchWatch(force).then(r => rankRivals(r.items)).catch(() => [])
       : await fetchDesk(id, force).then(r => { if (r.failed && !r.groups.some(g => g.items.length)) failed.add(id); return r.groups.map(g => [...g.items]); }).catch(() => { failed.add(id); return []; });
   }));
-  const seen = new Set(hiddenSet), picks = {};
+  const taken = [], picks = {};
   // Claim in priority order so a story goes to its proper home, then show in the role's order.
   PRIORITY.forEach(id => {
     const entry = mix.find(m => m[0] === id); if (!entry) return;
     const n = entry[1], out = [];
-    const take = it => { const k = hkey(it.title); if (seen.has(k)) return false; seen.add(k); out.push(it); return true; };
+    // One event, one row across the whole front page.
+    const take = it => { if (hiddenSet.has(hkey(it.title))) return false; const c = clusterItems([it], taken); if (!c.length) return false; taken.push(c[0]); out.push(c[0]); return true; };
     if (id === "rivals") {
       // One story per rival first, so the section shows several companies.
       const used = new Set();
@@ -323,6 +322,13 @@ function titleSite(title) {
   for (const m of String(title).matchAll(coRe)) { const s = siteFor(m[1]); if (s) return s; }
   return "";
 }
+// The company a headline is about: the first well-known name in it, else its opening capitalised words.
+function coName(title) {
+  titleSite("");
+  if (coRe) for (const m of String(title).matchAll(coRe)) return m[1].toLowerCase();
+  const m = String(title).match(/^((?:[A-Z][\w&.'’-]*\s){1,3})/);
+  return m ? m[1].trim().toLowerCase() : "";
+}
 let leadersP = null;
 const loadLeaders = () => leadersP = leadersP || getJSON("/data/leaders.json").then(d => (leaders = d)).catch(() => (leaders = { companies: {}, fields: [], sites: {} }));
 function leadHtml(it) {
@@ -336,6 +342,8 @@ function leadHtml(it) {
       <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
     </div></article>`;
 }
+// Other outlets that reported the same event.
+const moreSrc = it => (it.more || []).length ? `<details class="srcs"><summary>+${it.more.length} more source${it.more.length > 1 ? "s" : ""}</summary><ul>${it.more.map(m => `<li><a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">${m.site ? logo(m.site, 14) : ""}${esc(m.source)}</a>${m.time ? ` <span class="meta">· ${esc(timeAgo(m.time))}</span>` : ""}</li>`).join("")}</ul></details>` : "";
 function storyLi(it, showDesk, hidden, thumb) {
   const i = reg(it);
   // Rival stories carry the rival's logo in the kicker; other stories the logo of the first company named.
@@ -346,7 +354,7 @@ function storyLi(it, showDesk, hidden, thumb) {
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
     ${kick}
     <div class="sb"><h4>${tco ? logo(tco, 18) : ""}<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>${thumb ? pic(it, "thumb") : ""}</div>
-    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
+    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>${moreSrc(it)}</li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
@@ -1280,6 +1288,25 @@ PAGES.reports = () => `
   <div class="btnrow"><button class="btn" data-act="reportai">Write this up for ${esc(REPORTS[reportId].who)}</button><button class="btn ghost small" data-act="reportcopy">Copy as text</button></div>
   <article class="report" id="reportBox">${skeleton(10)}</article>${foot()}`;
 
+// Markets in a report: biggest movers first, each a tile with its price, change and month's trend, and one line saying what happened.
+const pctS = v => `${v >= 0 ? "up" : "down"} ${fmt(Math.abs(v))}%`;
+function marketSummary(rows) {
+  if (!rows.length) return "";
+  const top = rows[0], ind = rows.filter(r => r.s === "^NSEI" || r.s === "^BSESN");
+  const lead = Math.abs(top.q.pct || 0) < 0.5 ? `A quiet day: nothing moved more than ${fmt(Math.abs(top.q.pct || 0))}%.` : `${top.n} had the biggest move, ${pctS(top.q.pct || 0)}.`;
+  const avg = ind.length ? ind.reduce((t, r) => t + (r.q.pct || 0), 0) / ind.length : null;
+  const home = avg == null || ind.includes(top) && ind.length < 2 ? "" : ` Indian shares were ${Math.abs(avg) < 0.3 ? "flat" : avg > 0 ? "higher" : "lower"} (${ind.map(r => `${r.n} ${r.q.pct >= 0 ? "+" : "−"}${fmt(Math.abs(r.q.pct || 0))}%`).join(", ")}).`;
+  return lead + home;
+}
+function marketTiles(mk) {
+  const rows = MARKETS.map(([s, n]) => ({ s, n, q: mk.find(x => x.symbol === s) })).filter(r => r.q && r.q.price != null)
+    .sort((a, b) => Math.abs(b.q.pct || 0) - Math.abs(a.q.pct || 0));
+  if (!rows.length) return `<div class="section-title"><h3>Markets today</h3></div><p class="empty">Prices unavailable right now.</p>`;
+  return `<div class="section-title"><h3>Markets today</h3><span class="meta">biggest moves first</span></div>
+    <p class="mk-sum">${esc(marketSummary(rows))}</p>
+    <div class="mt-grid">${rows.map(({ s, n, q }) => { const up = (q.pct || 0) >= 0;
+      return `<button class="mt" data-act="stock" data-s="${esc(s)}" data-n="${esc(n)}"><span class="mt-n">${esc(n)}</span><b>${fmt(q.price)}</b><em class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(q.pct || 0))}%</em>${spark(q.spark, up)}</button>`; }).join("")}</div>`;
+}
 const mini = (title, rows, max) => `<div class="section-title"><h3>${esc(title)}</h3></div><ol class="hbars wf">${rows.map(([n, v, label]) => `<li><div class="hb-b"><span class="hb-l">${esc(n)}</span><i class="${v < 0 ? "neg" : ""}" style="width:${Math.min(Math.abs(v) / (max || 1), 1) * 55}%"></i><b>${esc(label)}</b></div></li>`).join("")}</ol>`;
 const headList = (title, items, n = 5) => !items.length ? "" : `<div class="section-title"><h3>${esc(title)}</h3></div>${items.length ? `<ul class="stories">${items.slice(0, n).map(it => storyLi(it, !!it.deskName)).join("")}</ul>` : `<p class="empty">Nothing new.</p>`}`;
 
@@ -1291,12 +1318,26 @@ async function fillReport() {
   try {
     const mk = await fetchQuotes(MARKETS.map(m => m[0])).catch(() => []);
     const mkRows = MARKETS.map(([s, n]) => { const q = mk.find(x => x.symbol === s) || {}; return [n, q.pct || 0, q.price != null ? `${fmt(q.price)} (${q.pct >= 0 ? "+" : ""}${fmt(q.pct || 0)}%)` : "–"]; });
-    const markets = () => { add("Markets", mkRows.map(r => `- ${r[0]}: ${r[2]}`)); return mini("Markets today (% change)", mkRows, Math.max(...mkRows.map(r => Math.abs(r[1])), 0.5)); };
+    const markets = () => { add("Markets", mkRows.map(r => `- ${r[0]}: ${r[2]}`)); return marketTiles(mk); };
     const rates = async () => { ratesData = ratesData || await getJSON("/data/rates.json"); add("Central banks", ratesData.banks.map(b => `- ${b.short} ${b.rate}: ${b.last}; next ${b.next}`));
       return `<div class="section-title"><h3>Central banks</h3></div><dl class="kv">${ratesData.banks.map(b => `<div><dt>${esc(b.short)}</dt><dd class="num">${esc(b.rate)}</dd><dd class="meta">${esc(b.last)} · next ${esc(b.next)}</dd></div>`).join("")}</dl>`; };
-    const desk = async (d, title, n) => { const r = await fetchDesk(d).catch(() => ({ groups: [] })); deskCache[d] = r; const it = deskItems(r).sort((a, b) => (b.time || 0) - (a.time || 0)); add(title, it.slice(0, n).map(i => `- ${i.title} (${i.source})`)); return headList(title, it, n); };
+    // A report section: most relevant sections of the desk first, one event per row, at most one story per company.
+    await loadLeaders();
+    const used = [];
+    const desk = async (d, title, n) => {
+      const r = await fetchDesk(d).catch(() => ({ groups: [] })); deskCache[d] = r;
+      const lists = r.groups.map(g => [...g.items].sort((a, b) => (b.time || 0) - (a.time || 0))), cos = new Set(), it = [];
+      for (const l of lists) for (const x of l) {
+        if (it.length >= n) break;
+        const co = coName(x.title); if (co && cos.has(co)) continue;
+        const c = clusterItems([x], used); if (!c.length) continue;
+        used.push(c[0]); it.push(c[0]); if (co) cos.add(co);
+      }
+      add(title, it.map(i => `- ${i.title} (${i.source})`)); return headList(title, it, n);
+    };
     if (id === "board") {
       const front = frontCache.length ? frontCache : await frontSections().then(x => x.flatMap(y => y.items)).catch(() => []); frontCache = front;
+      used.push(...front.slice(0, 8));
       add("What moved", front.slice(0, 8).map(i => `- ${i.title} (${i.source})`));
       html = headList("What moved", front, 8) + markets() + await rates() + await desk("people", "Leadership moves", 5);
     } else if (id === "cfo") {
@@ -1458,7 +1499,7 @@ async function fetchWatch(force) {
   const quiet = list.map((_, ci) => ci).filter(ci => !failed.has(ci) && !out.some(x => x.ci === ci));
   if (quiet.length && watchDays < 90) take(await gather(quiet, 90));
   out.sort((a, b) => (b.time || 0) - (a.time || 0));
-  const res = { at: Date.now(), items: out, failed: [...failed] };
+  const res = { at: Date.now(), items: clusterItems(out), failed: [...failed] };
   if (!failed.size) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
   return res;
 }
