@@ -310,15 +310,40 @@ function boldNames(html) {
   }
   return html.replace(nameRe, (m, pre, name) => `${pre}<strong>${name}</strong>`);
 }
-function storyLi(it, showDesk, hidden) {
+// The first well-known company named in a headline that has a logo on file.
+const NO_LOGO = new Set(["Element", "Pace", "Curia", "ICON", "Advent", "Titan", "Ola", "Eternal", "NSF", "Waters", "GIC", "EQT", "Bain", "Jio", "Tata"]);
+let coRe = null, coKey = "";
+function titleSite(title) {
+  if (!leaders || !profile) return "";
+  const names = [...new Set([...watchList().flatMap(c => W.names(c)), profile.company, ...COMPANIES])].filter(n => n && n.length >= 2 && !NO_LOGO.has(n));
+  const key = names.length + ":" + Object.keys(leaders.sites || {}).length;
+  if (key !== coKey) { coKey = key; coRe = new RegExp(`(?:^|[^\\w])(${names.sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w])`, "g"); }
+  for (const m of String(title).matchAll(coRe)) { const s = siteFor(m[1]); if (s) return s; }
+  return "";
+}
+let leadersP = null;
+const loadLeaders = () => leadersP = leadersP || getJSON("/data/leaders.json").then(d => (leaders = d)).catch(() => (leaders = { companies: {}, fields: [], sites: {} }));
+function leadHtml(it) {
   const i = reg(it);
-  // Rival stories carry the rival's logo; every story carries its publisher's.
+  const co = it.company && it.ci != null ? (watchList()[it.ci] || {}).site || siteFor(it.company) : titleSite(it.title);
+  return `<article class="lead">
+    <a class="lead-pic" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${pic(it, "lead-img")}</a>
+    <div class="lead-txt">
+      <div class="kicker"><span class="kco">${co ? logo(co, 20) : ""}${esc(it.deskName || it.label || "Top story")}</span>${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>
+      <h2><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h2>
+      <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
+    </div></article>`;
+}
+function storyLi(it, showDesk, hidden, thumb) {
+  const i = reg(it);
+  // Rival stories carry the rival's logo in the kicker; other stories the logo of the first company named.
   const co = it.company && it.ci != null ? (watchList()[it.ci] || {}).site || siteFor(it.company) : "";
+  const tco = co ? "" : titleSite(it.title);
   const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? `<span class="${it.company ? "kco" : ""}">${co ? logo(co, 18) : ""}${esc(it.deskName || it.label)}</span>` : ""}${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>` : "";
   return `<li class="story"${hidden ? " hidden" : ""}>
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
-    ${kick}
-    <h4><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>
+    ${thumb ? pic(it, "thumb") : ""}${kick}
+    <h4>${tco ? logo(tco, 18) : ""}<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>
     <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div></li>`;
 }
 
@@ -383,7 +408,7 @@ PAGES.setup = () => `
 
 PAGES.front = () => {
   const L = P.LENGTHS[prefs.len];
-  return `
+  return `<div class="front-grid"><div class="front-main">
   ${profile.sample ? `<p class="meta">You're viewing a sample profile<span class="sample-flag">Sample</span> <a href="#setup" class="linkbtn">Set up yours</a></p>` : ""}
   <div class="briefbar">
     <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving in ${esc(profile.industry)} today, ranked for you as ${esc(role(profile.lensRole).name)}.</p>
@@ -392,6 +417,7 @@ PAGES.front = () => {
   </div>
   <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack">${tapeList().map(([, n]) => `<div class="tq"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("").repeat(2)}</div></div>
   <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap the tape to pause.</p>
+  <div id="frontLead"></div>
   <div id="frontNews">${skeleton(8)}</div>
   <div class="section-title"><h3>Tools</h3><a href="#desks">All desks →</a></div>
   <div class="actions">
@@ -401,8 +427,91 @@ PAGES.front = () => {
     <a class="act" href="#group"><span class="kicker">Group Brief</span><b>For the WhatsApp group</b><small>A short brief ready to forward.</small></a>
   </div>
   ${install()}
-  ${foot()}`;
+  ${foot()}</div>
+  <aside class="front-side" aria-label="Markets and dates">
+    <div class="sc"><h3>Markets</h3><div id="sMk">${skeleton(3)}</div></div>
+    ${rivalTickerList().length ? `<div class="sc"><h3>Your rivals today</h3><div id="sRiv">${skeleton(4)}</div><p class="meta" id="sRivT"></p></div>` : ""}
+    <div class="sc"><h3>Coming up</h3><div id="sCal">${skeleton(2)}</div><a class="sc-more" href="#week">Week ahead →</a></div>
+  </aside></div>`;
 };
+
+// ---------- laptop layout ----------
+const WIDE = matchMedia("(min-width: 1100px)");
+const isWide = () => WIDE.matches;
+// The story's own picture, found by /api/img. Removed quietly if there is none.
+const pic = (it, cls) => /^https:\/\//.test(it.link || "") ? `<img class="${cls}" src="/api/img?u=${encodeURIComponent(it.link)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+const CUR = { AUD: "A$", USD: "$", EUR: "€", INR: "₹", GBP: "£", CHF: "CHF ", HKD: "HK$", CNY: "¥", JPY: "¥", SGD: "S$", CAD: "C$" };
+const priceTxt = q => /^\^/.test(q.symbol || "") ? fmt(q.price) : q.currency === "GBp" ? `${fmt(q.price, 0)}p` : `${CUR[q.currency] || ""}${fmt(q.price)}`;
+function sideRow(s, n, q, site) {
+  if (!q || q.price == null) return "";
+  const up = (q.pct || 0) >= 0;
+  return `<button class="sq" data-act="stock" data-s="${esc(s)}" data-n="${esc(n)}">${site ? logo(site, 18) : ""}<span class="sq-n">${esc(n)}</span><b>${esc(priceTxt(q))}</b><em class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(q.pct || 0))}%</em></button>`;
+}
+const SIDE_MK = [["^NSEI", "Nifty 50"], ["^BSESN", "Sensex"], ["INR=X", "USD / INR"], ["BZ=F", "Brent crude"], ["GC=F", "Gold"]];
+let sideTimer = null;
+async function fillSide(force) {
+  if (!$("sMk")) { clearInterval(sideTimer); sideTimer = null; return; }
+  const riv = rivalTickerList().slice(0, 10);
+  const [mk, rq] = await Promise.all([fetchQuotes(SIDE_MK.map(x => x[0]), force).catch(() => []), riv.length ? fetchQuotes(riv.map(x => x[0]), force).catch(() => []) : []]);
+  const box = $("sMk"); if (!box) return;
+  box.innerHTML = SIDE_MK.map(([s, n]) => sideRow(s, n, mk.find(q => q.symbol === s))).join("") || `<p class="meta">Prices unavailable right now.</p>`;
+  if ($("sRiv")) {
+    $("sRiv").innerHTML = riv.map(([s, n]) => sideRow(s, n, rq.find(q => q.symbol === s), ((profile.watch || []).find(c => c.ticker === s) || {}).site || (s === profile.company_ticker ? siteFor(profile.company) : ""))).join("") || `<p class="meta">Prices unavailable right now.</p>`;
+    $("sRivT").textContent = `Live prices, ${new Date().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. Tap one for its chart.`;
+  }
+  if (!sideTimer) sideTimer = setInterval(() => fillSide(true), 60000);
+}
+// Dates for "Coming up": the next decision of each central bank, from the checked rates file.
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+function nextDate(txt) {
+  const m = String(txt || "").match(/(late|mid|early|~)?\s*(\d{1,2})?(?:\s*[–-]\s*(\d{1,2}))?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{4})/i);
+  if (!m) return null;
+  const day = m[3] || m[2] || ({ late: 25, mid: 15, early: 5 }[String(m[1] || "").toLowerCase()] || 15);
+  return Date.UTC(+m[5], MON[m[4].toLowerCase()], +day);
+}
+const shortDate = txt => String(txt).replace(/^.*?((?:late|mid|early|~)?\s*\d{0,2}(?:\s*[–-]\s*\d{1,2})?\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))[a-z]*\s+\d{4}.*$/i, "$1").replace(/^~\s*/, "~").replace(/^\w/, c => c.toUpperCase()).trim();
+async function fillCal() {
+  const box = $("sCal"); if (!box) return;
+  const r = await getJSON("/data/rates.json").catch(() => null);
+  if (!$("sCal")) return;
+  const today = Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  const groups = new Map();
+  (r && r.banks || []).forEach(b => { const t = nextDate(b.next); if (t == null || t < today) return; const k = shortDate(b.next); const g = groups.get(k) || { t, k, banks: [] }; g.banks.push(b.short); groups.set(k, g); });
+  const rows = [...groups.values()].sort((a, b) => a.t - b.t).slice(0, 4);
+  box.innerHTML = rows.length ? rows.map(g => `<a class="cal" href="#rates"><b>${esc(g.k)}</b><span>${esc(g.banks.join(" and "))} rate decision</span></a>`).join("") : `<p class="meta">No dates in the next few weeks.</p>`;
+}
+// Sidebar: always in view on a laptop, and folds down to icons.
+const SI = { front: "M4 5h12v14H6a2 2 0 0 1-2-2V5Zm12 4h4v8a2 2 0 0 1-2 2h-2M7 9h6M7 12h6M7 15h4", markets: "M4 19h16M6 15l4-5 3 3 5-7", prep: "M8 4h8l1 3H7l1-3Zm-2 3h12v13H6zM9 11h6M9 14h6M9 17h3", ask: "M5 5h14v10H10l-5 4V5Zm4 4h6M9 12h4",
+  desks: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  rivals: "M12 4 4 8l8 4 8-4-8-4ZM4 12l8 4 8-4M4 16l8 4 8-4", people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5 8a5 5 0 0 1 10 0M16 5a3 3 0 0 1 0 6m2 8a5 5 0 0 0-3-4.6",
+  industry: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7 15h10", economy: "M12 3v18M16 7H10a2.5 2.5 0 0 0 0 5h4a2.5 2.5 0 0 1 0 5H8",
+  tech: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", city: "M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11Zm0-9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  earnings: "M5 20V10M10 20V4M15 20v-8M20 20V7", rates: "M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  world: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.5 2.6 3.5 5.6 3.5 9s-1 6.4-3.5 9c-2.5-2.6-3.5-5.6-3.5-9s1-6.4 3.5-9Z", deals: "M7 7h13l-3-3M17 17H4l3 3",
+  expansion: "M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5", reports: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
+  lens: "M4 6h16M7 12h10M10 18h4", profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0" };
+const svgI = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+function renderSide(tab) {
+  const side = $("side"); side.hidden = !profile || route === "setup" || route === "manual";
+  if (side.hidden) return;
+  const cur = route.startsWith("desk-") ? route.slice(5) : route === "watch" ? "rivals" : route;
+  const a = (href, id, name, big) => `<a href="${href}" class="${big ? "big" : ""}" title="${esc(name)}"${cur === id || (big && tab === id && !["desks"].includes(id)) ? ' aria-current="page"' : ""}>${svgI(SI[id])}<span>${esc(name)}</span></a>`;
+  const desks = [["#watch", "rivals", "Rivals"], ["#desk-people", "people", "People & Moves"], ["#desk-industry", "industry", "Your Industry"], ["#desk-economy", "economy", "Economy & Markets"], ["#desk-tech", "tech", "Tech & AI"], ["#desk-city", "city", profile.city || "Your City"]];
+  const tools = [["#earnings", "earnings", "Company Financials"], ["#rates", "rates", "Rates Board"], ["#world", "world", "World Map"], ["#deals", "deals", "Deals"], ["#expansion", "expansion", "Expansions"], ["#reports", "reports", "Reports"]];
+  $("sideLinks").innerHTML = [["#front", "front", "Front"], ["#markets", "markets", "Markets"], ["#prep", "prep", "Prep"], ["#ask", "ask", "Ask"]].map(x => a(x[0], x[1], x[2], true)).join("")
+    + `<a href="#desks" class="side-h"${route === "desks" ? ' aria-current="page"' : ""}>Desks</a><i class="side-sep"></i>` + desks.map(x => a(...x)).join("")
+    + `<div class="side-h">Tools</div><i class="side-sep"></i>` + tools.map(x => a(...x)).join("");
+  $("sideFoot").innerHTML = `<button data-side="lens" title="${esc(`Ranked for ${role(profile.lensRole).name}`)}">${svgI(SI.lens)}<span>Ranked for ${esc(role(profile.lensRole).name)}</span></button>
+    <button data-side="theme" title="Light or dark">${$("themeBtn").innerHTML}<span>Light or dark</span></button>
+    <button data-side="profile" title="Your profile"${route === "profile" ? ' aria-current="page"' : ""}><b class="side-av">${esc(initials(profile))}</b><span>${esc(profile.name || "Your profile")}</span></button>`;
+  $("sideDate").textContent = P.today();
+}
+function setSideMin(min) {
+  document.documentElement.classList.toggle("side-min", min);
+  const t = $("sideTog"), l = min ? "Expand sidebar" : "Collapse sidebar";
+  t.setAttribute("aria-label", l); t.title = l;
+  t.innerHTML = svgI(min ? "M9 6l6 6-6 6M4 4v16" : "M15 6l-6 6 6 6M20 4v16");
+}
 
 async function fillFront(force) {
   const box = $("frontNews"); if (!box) return;
@@ -412,12 +521,19 @@ async function fillFront(force) {
   if (!$("frontNews")) return;
   frontCache = secs.flatMap(x => x.items);
   if (!frontCache.length) { box.innerHTML = `<p class="empty">Couldn't load headlines just now. Check your connection, then <button class="linkbtn" data-act="refresh">try again</button>.</p>`; return; }
+  await loadLeaders();
+  if (!$("frontNews")) return;
+  // On a laptop the top story gets a big picture of its own, and each section's first story a small one.
+  const wide = isWide();
+  let lead = null;
+  if (wide) { const s0 = secs.find(x => x.items.length); if (s0) { lead = { ...s0.items[0], deskName: s0.items[0].deskName || s0.title }; secs = secs.map(x => x === s0 ? { ...x, items: x.items.slice(1) } : x); } }
+  $("frontLead").innerHTML = lead ? leadHtml(lead) : "";
   box.innerHTML = secs.filter(sec => sec.items.length || sec.failed).map(sec => `
     <section class="fsec" aria-labelledby="fs-${sec.id}">
       <div class="section-title"><h3 id="fs-${sec.id}">${esc(sec.title)}</h3><a href="${deskHref(sec.id)}">See all →</a></div>
-      ${sec.items.length ? `<ul class="stories">${sec.items.map(it => storyLi(it, true)).join("")}</ul>` : sec.failed ? `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>` : `<p class="empty">Nothing new from verified sources today.</p>`}
+      ${sec.items.length ? `<ul class="stories">${sec.items.map((it, j) => storyLi(it, true, false, wide && j === 0)).join("")}</ul>` : sec.failed ? `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>` : `<p class="empty">Nothing new from verified sources today.</p>`}
     </section>`).join("")
-    + `<p class="meta" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} <button class="linkbtn" data-act="refresh">Refresh</button></p>`;
+    + `<p class="meta front-upd" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} <button class="linkbtn" data-act="refresh">Refresh</button></p>`;
 }
 let frontCache = [];
 // The industry brief: rivals' most relevant stories, the industry desk, and rival share moves.
@@ -520,7 +636,7 @@ function siteFor(name) {
 // Leaders of the reader's rivals and the regulators of their field, checked and kept in data/leaders.json.
 let leaders = null;
 async function keyPeople() {
-  leaders = leaders || await getJSON("/data/leaders.json").catch(() => ({ companies: {}, fields: [] }));
+  await loadLeaders();
   const biz = [profile.industry, ...(profile.sector_keywords || []), profile.company].join(" ").toLowerCase();
   const key = n => String(n || "").toLowerCase().replace(/\b(limited|ltd|group|global|scientific|laboratories|labs|inc|plc|sa|ag)\b\.?/g, "").trim();
   // Whole-word match only: "ALS" must not match "Alstom".
@@ -1375,10 +1491,11 @@ function go() {
   if (r.startsWith("desk-")) { const old = r.slice(5), now = LEGACY[old] || old; if (now === "rivals") { history.replaceState(null, "", "#watch"); r = "watch"; } else if (now !== old) { history.replaceState(null, "", `#desk-${now}`); r = `desk-${now}`; } }
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
-  view.innerHTML = `<div class="page">${html}</div>`;
+  view.innerHTML = `<div class="page page-${esc(r.startsWith("desk-") ? "desk" : r)}">${html}</div>`;
   const tab = r.startsWith("desk-") || ["watch", "week", "group", "earnings", "rates", "world", "deals", "expansion", "lab", "costs", "reports"].includes(r) ? "desks" : r;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("tabs").hidden = !profile || r === "setup" || r === "manual";
+  renderSide(tab);
   $("avatar").hidden = !profile;
   if (profile) $("avatar").textContent = initials(profile);
   $("mastEdition").textContent = profile ? `${profile.city} edition ·` : "Private morning brief";
@@ -1388,7 +1505,7 @@ function go() {
   scrollTo(0, 0);
   applyMask();
   if (profile && r !== "setup") logAct(`Opened ${(view.querySelector("h2") || {}).textContent || r}`);
-  if (r === "front") fillFront();
+  if (r === "front") { fillFront(); if (isWide()) { fillSide(); fillCal(); } }
   if (r.startsWith("desk-")) fillDesk(r.slice(5));
   if (r === "earnings") fillEarnings();
   if (r === "rates") fillRates();
@@ -1538,6 +1655,16 @@ view.addEventListener("input", e => {
 let costT;
 
 $("avatar").addEventListener("click", () => (location.hash = "#profile"));
+$("sideTog").addEventListener("click", () => { prefs.sideMin = !prefs.sideMin; savePrefs(); setSideMin(prefs.sideMin); });
+$("sideFoot").addEventListener("click", e => {
+  const b = e.target.closest("[data-side]"); if (!b) return;
+  if (b.dataset.side === "lens") $("lensBtn").click();
+  else if (b.dataset.side === "theme") { $("themeBtn").click(); renderSide(); }
+  else location.hash = "#profile";
+});
+$("side").addEventListener("click", e => { const t = e.target.closest(".side-links a"); if (t && t.getAttribute("href") === location.hash) { e.preventDefault(); go(); } });
+// Crossing the laptop width redraws the page in its other layout.
+WIDE.addEventListener?.("change", () => { if (profile && route === "front") go(); });
 $("lensBtn").addEventListener("click", () => {
   openSheet(`<h3 id="sheetTitle">Read Dossier as…</h3><p class="sub">Changes what comes first, which desks lead, and how your AI frames advice.</p>
     <div class="lenses">${ROLES.map(r => `<button data-lens="${r.id}" aria-pressed="${profile.lensRole === r.id}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></button>`).join("")}</div>`);
@@ -1552,5 +1679,6 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 $("mastDate").textContent = P.today();
 applyTheme();
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+setSideMin(!!prefs.sideMin);
 applyImport();
 go();
