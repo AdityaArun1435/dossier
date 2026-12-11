@@ -18,7 +18,8 @@ async function fetchTry(q, days, n, all, own) {
   try {
     const r = await fetch(googleNewsUrl(q, days), { headers: { "User-Agent": UA }, signal: ctrl.signal });
     if (!r.ok) return { q, items: [], error: `upstream ${r.status}` };
-    return { q, items: parseRss(await r.text(), n, { trustedOnly: !all, own }) };
+    // Google sometimes ignores "when:" on grouped searches and returns years-old stories; enforce the window here.
+    return { q, items: parseRss(await r.text(), n, { trustedOnly: !all, own, since: Date.now() - (days + 1) * 864e5 }) };
   } catch (e) {
     return { q, items: [], error: e.name === "AbortError" ? "timeout" : "fetch failed" };
   } finally {

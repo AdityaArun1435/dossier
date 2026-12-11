@@ -353,3 +353,9 @@ test("names: common-word companies need context; CRO search can't match crypto o
   const qs = IQ({ industry: "Testing, inspection and certification", sector_keywords: [] }).join(" ");
   assert.ok(!/OR CRO\b/.test(qs));
 });
+
+test("rss: stories older than the window are dropped even if Google returns them", () => {
+  const xml = `<rss><channel><item><title>Old news - Reuters</title><link>https://news.google.com/a</link><pubDate>Mon, 01 Mar 2021 10:00:00 GMT</pubDate><source url="https://www.reuters.com">Reuters</source></item><item><title>New news - Reuters</title><link>https://news.google.com/b</link><pubDate>${new Date().toUTCString()}</pubDate><source url="https://www.reuters.com">Reuters</source></item></channel></rss>`;
+  const items = parseRss(xml, 10, { trustedOnly: true, since: Date.now() - 30 * 864e5 });
+  assert.deepEqual(items.map(i => i.title), ["New news"]);
+});
