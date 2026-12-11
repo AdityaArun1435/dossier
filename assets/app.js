@@ -267,7 +267,7 @@ $("sheet").addEventListener("click", e => {
   const lz = e.target.closest("[data-lens]");
   if (lz) { setProfile({ ...profile, lensRole: lz.dataset.lens }); closeSheet(); go(); toast(`Now ranked for the ${role(lz.dataset.lens).full}.`); return; }
   const sa = e.target.closest("[data-sact]");
-  if (sa && sa.dataset.sact === "stockrange") { stockRange = sa.dataset.r; document.querySelectorAll("#stkSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.r === stockRange)); $("stkBody").innerHTML = skeleton(4); loadStock(); return; }
+  if (sa && sa.dataset.sact === "stockrange") { stockRange = sa.dataset.r; document.querySelectorAll("#stkSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.r === stockRange)); loadStock(); return; }
   if (sa && sa.dataset.sact === "watchsave") {
     const list = W.parseWatch($("watchText").value);
     const own = $("ownTicker").value.trim().toUpperCase();
@@ -739,9 +739,9 @@ function openStock(sym, name) {
   stockSym = sym; stockName = name || sym;
   openSheet(`<div class="stk-head"><div><h3 id="sheetTitle">${esc(stockName)}</h3><p class="sub" id="stkSub">${esc(sym)}</p></div></div>
     <div class="seg stk-seg" role="group" aria-label="Period" id="stkSeg">${RANGE_LABELS.map(([r, l]) => `<button data-sact="stockrange" data-r="${r}" aria-pressed="${stockRange === r}">${l}</button>`).join("")}</div>
-    <div id="stkBody">${skeleton(4)}</div>
+    <div id="stkBody" class="stk-body">${skeleton(4)}</div>
     <a class="btn ghost block" style="margin-top:18px" href="https://finance.yahoo.com/quote/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Open in Yahoo Finance →</a>`);
-  loadStock();
+  loadStock().then(() => prefetchStock(sym));
 }
 // A range bar: where today's price sits between a low and a high.
 function rangeBar(lo, hi, now) {
@@ -749,12 +749,30 @@ function rangeBar(lo, hi, now) {
   const at = Math.max(0, Math.min(100, ((now - lo) / (hi - lo)) * 100));
   return `<div class="rbar"><i style="left:${at.toFixed(1)}%"></i></div><div class="rbar-l"><span>${fmt(lo)}</span><span>${fmt(hi)}</span></div>`;
 }
+// Each period's prices are kept for a short while, and the other periods are fetched in the background,
+// so switching 1D, 5D, 1M and the rest swaps the chart in place instead of blanking and reloading.
+const stockMem = new Map();
+function stockFetch(sym, range) {
+  const k = sym + "|" + range, hit = stockMem.get(k), ttl = range === "1d" || range === "5d" ? 60e3 : 600e3;
+  if (hit && Date.now() - hit.at < ttl) return hit.p;
+  const p = getJSON(`/api/quotes?s=${encodeURIComponent(sym)}&range=${range}`).catch(() => ({ error: "offline" }));
+  stockMem.set(k, { at: Date.now(), p });
+  p.then(d => { if (d && d.error) stockMem.delete(k); });
+  return p;
+}
+function prefetchStock(sym) {
+  RANGE_LABELS.forEach(([r], i) => setTimeout(() => { if (sym === stockSym) stockFetch(sym, r); }, 300 + i * 150));
+}
 async function loadStock() {
   const box = $("stkBody"); if (!box) return;
   const sym = stockSym, range = stockRange;
-  let d;
-  try { d = await getJSON(`/api/quotes?s=${encodeURIComponent(sym)}&range=${range}`); } catch { d = { error: "offline" }; }
+  const p = stockFetch(sym, range);
+  // Keep the current chart on screen, dimmed, until the new period arrives.
+  const t = setTimeout(() => box.classList.add("stk-busy"), 120);
+  const d = await p;
+  clearTimeout(t);
   if (!$("stkBody") || sym !== stockSym || range !== stockRange) return;
+  box.classList.remove("stk-busy");
   if (d.error) { box.innerHTML = `<p class="empty">No price history for this period right now. Try another period, or open Yahoo Finance below.</p>`; return; }
   stockData = d;
   $("stkSub").textContent = [d.symbol, d.exchange, d.currency].filter(Boolean).join(" · ");
@@ -795,6 +813,7 @@ async function loadStock() {
         ${d.price ? `<span class="meta">${fmt(Math.abs((d.price / d.yearHigh - 1) * 100), 1)}% below the 52-week high</span>` : ""}</div>` : ""}
     </div>
     <p class="meta stk-note">Prices in ${esc(d.currency)} from Yahoo Finance; may be delayed. ${d.time ? `Last price ${esc(timeAgo(d.time))}.` : ""}</p>`;
+  box.querySelector(".stk-chart").classList.add("stk-in");
   scrubStock(xy, W_, H);
 }
 // Touch or hover the chart to read the price and date at any point, like the iPhone Stocks app.
