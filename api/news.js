@@ -39,6 +39,6 @@ export default async function handler(req, res) {
   // Stagger the searches slightly instead of hitting Google with all of them in the same instant.
   const results = await Promise.all(qs.map((q, i) => wait(i * 120).then(() => fetchOne(q, days, n, all, own))));
   // Never let the edge keep a failed search: the next reader would get the same empty result for 15 minutes.
-  res.setHeader("Cache-Control", results.some(r => r.error) ? "no-store" : "public, s-maxage=900, stale-while-revalidate=3600");
+  res.setHeader("Cache-Control", results.some(r => r.error) ? "no-store" : "public, s-maxage=600, stale-while-revalidate=300");
   res.status(200).json({ fetched: new Date().toISOString(), days, results });
 }

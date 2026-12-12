@@ -359,3 +359,16 @@ test("rss: stories older than the window are dropped even if Google returns them
   const items = parseRss(xml, 10, { trustedOnly: true, since: Date.now() - 30 * 864e5 });
   assert.deepEqual(items.map(i => i.title), ["New news"]);
 });
+
+test("rss: picks by relevance, drops junk and clickbait, marks cut-off titles", async () => {
+  const { tidyTitle, clickbait } = await import("../lib/rss.js");
+  const item = (t, d) => `<item><title>${t} - Reuters</title><link>https://news.google.com/a/${encodeURIComponent(t)}</link><pubDate>${new Date(d).toUTCString()}</pubDate><source url="https://www.reuters.com">Reuters</source></item>`;
+  const now = Date.now();
+  const xml = `<rss><channel>${item("Bank of Japan raises rates to 1.5%", now - 864e5)}${item("Mitsubishi UFJ Financial Group (MUFG) Stock Price, News, Quote &amp; History", now)}${item("Leaders CLASH as Summit EXPLODES", now)}${item("Yen slips as traders wait", now - 3600e3)}${item("Old unrelated story", now - 2 * 864e5)}</channel></rss>`;
+  const titles = parseRss(xml, 2).map(i => i.title);
+  assert.deepEqual(titles, ["Yen slips as traders wait", "Bank of Japan raises rates to 1.5%"]);
+  assert.equal(clickbait("RBI holds rates as SEBI and NSE watch GDP"), false);
+  assert.equal(tidyTitle("Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his meeti"), "Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his…");
+  assert.equal(tidyTitle("Video | Envoy on oil sanctions"), "Envoy on oil sanctions");
+  assert.equal(tidyTitle("US defers new tariffs By Reuters"), "US defers new tariffs");
+});

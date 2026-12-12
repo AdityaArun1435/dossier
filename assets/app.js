@@ -85,7 +85,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v28:";
+const CACHE_V = "v29:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -129,7 +129,13 @@ async function fetchDesk(id, force) {
       const data = await runBatch([days, ss]);
       ss.forEach(s => {
         const r = (data.results || []).find(x => x.q === s.q.replace(/\s+/g, " ").trim());
-        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: (r ? r.items : []).filter(i => keep(s.must, i.title, s.name, s.ctx, s)).slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
+        const raw = r ? r.items : [];
+        let items = raw.filter(i => keep(s.must, i.title, s.name, s.ctx, s));
+        // Sector searches whose headlines don't repeat the reader's own keywords: keep the top on-topic results
+        // rather than leave the section empty. The search itself already named the industry.
+        if (!items.length && (s.must === "field" || s.must === "fieldlead"))
+          items = raw.filter(i => keep(s.must === "fieldlead" ? "lead" : "topic", i.title, s.name, s.ctx, { ...s, field: null })).slice(0, 3);
+        groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: items.slice(0, 8).map(i => ({ ...i, desk: id, label: s.label })), error: r && r.error });
       });
     } catch (e) {
       ss.forEach(s => groups.push({ label: s.label, person: s.person, order: list.indexOf(s), items: [], error: "offline" }));
@@ -1030,6 +1036,14 @@ PAGES.rates = () => `
   <div id="ratesBox">${skeleton(6)}</div>${foot()}`;
 
 let ratesData = null;
+const BANK_RE = {
+  rbi: /\bRBI\b|Reserve Bank of India|\bMPC\b|repo rate/i,
+  fed: /\bFed\b|Federal Reserve|\bFOMC\b|Powell/,
+  ecb: /\bECB\b|European Central Bank|Lagarde/,
+  boe: /Bank of England|\bBoE\b|Bailey/,
+  boj: /Bank of Japan|\bBOJ\b|\bBoJ\b|Ueda/,
+  pboc: /loan prime rate|\bLPR\b|\bPBOC\b|\bPBoC\b|People's Bank of China/
+};
 async function fillRates() {
   const box = $("ratesBox"); if (!box) return;
   try {
@@ -1044,10 +1058,12 @@ async function fillRates() {
         <p class="src"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p>
         <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></div>`).join("");
     const qs = banks.map(b => `q=${encodeURIComponent(b.news)}`).join("&");
-    newsJSON(`/api/news?${qs}&days=30&n=2`).then(d => banks.forEach(b => {
+    // A bank's latest headline has to name that bank; market wraps and week-ahead previews that only mention it are skipped.
+    newsJSON(`/api/news?${qs}&days=14&n=10`).then(d => banks.forEach(b => {
       const el = $(`lat-${b.id}`); if (!el) return;
-      const r = (d.results || []).find(x => x.q === b.news); const it = r && r.items[0];
-      el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline in the last 30 days.</span>`;
+      const r = (d.results || []).find(x => x.q === b.news.replace(/\s+/g, " ").trim());
+      const re = BANK_RE[b.id], it = r && r.items.find(i => (!re || re.test(i.title)) && keep("topic", i.title, "", [], {}));
+      el.innerHTML = it ? `<span class="kicker">Latest</span> <a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a> <span class="meta">${esc(it.source)} · ${esc(timeAgo(it.time))}</span>` : `<span class="meta">No headline about ${esc(b.short)} in the last two weeks.</span>`;
     })).catch(() => {});
   } catch { box.innerHTML = `<p class="empty">Couldn't load the rates board.</p>`; }
   const ys = $("yieldStrip");
@@ -1605,7 +1621,14 @@ const RETIRED = new Set(["lab", "costs"]);
 const NEEDS_PROFILE = new Set(["front", "desks", "markets", "prep", "ask", "week", "group", "profile", "watch", "earnings", "deals", "expansion", "reports", "world", "lab", "costs", "rates"]);
 let route = "";
 
+let shownAt = Date.now();
+// A phone keeps the app open in the background for hours. When it comes back after the news has gone stale, load it again.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || Date.now() - shownAt < NEWS_TTL) return;
+  if (route === "front" || route === "watch" || route === "rates" || route.startsWith("desk-")) go();
+});
 function go() {
+  shownAt = Date.now();
   let r = (location.hash || "").replace(/^#/, "") || (profile ? "front" : "setup");
   if (!profile && (NEEDS_PROFILE.has(r) || r.startsWith("desk-"))) r = "setup";
   if (RETIRED.has(r)) { history.replaceState(null, "", "#desks"); r = "desks"; }

@@ -15,7 +15,7 @@
    "stance": "Calibrated tightening",
    "source": "RBI MPC resolution, 4 Dec 2026",
    "url": "https://rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=64116",
-   "news": "RBI repo rate",
+   "news": "RBI repo rate OR \"monetary policy\" OR MPC",
    "summary": "Raised by half a point to 6.00% on 4 Dec. Next decision 3–5 Feb 2027."
   },
   {
@@ -31,7 +31,7 @@
    "stance": "Tightening; two more hikes projected for 2027",
    "source": "FOMC statement, 9 Dec 2026",
    "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf",
-   "news": "Federal Reserve FOMC rate",
+   "news": "\"Federal Reserve\" OR FOMC interest rates",
    "summary": "Raised a quarter point to 4.00–4.25% on 9 Dec, its second hike this year. Fed projections point to two more hikes in 2027."
   },
   {
@@ -47,7 +47,7 @@
    "stance": "Meeting by meeting",
    "source": "ECB monetary policy decisions, 29 Oct 2026",
    "url": "https://ecb.europa.eu/press/pr/date/2026/html/ecb.mp261029~9a493adf17.en.html",
-   "news": "ECB interest rates decision",
+   "news": "\"European Central Bank\" OR ECB interest rates",
    "summary": "Holding at 2.50% since its September hike. Next decision on 17 Dec."
   },
   {
@@ -63,7 +63,7 @@
    "stance": "Tightening",
    "source": "BoE Monetary Policy Report, Nov 2026",
    "url": "https://www.bankofengland.co.uk/monetary-policy-report/2026/November-2026",
-   "news": "Bank of England Bank Rate",
+   "news": "\"Bank of England\" interest rates",
    "summary": "Raised a quarter point to 4.00% on 5 Nov. Next decision on 17 Dec."
   },
   {
@@ -79,7 +79,7 @@
    "stance": "Hike to 1.5% widely expected",
    "source": "Governor Ueda speech, 30 Nov 2026",
    "url": "https://www.khaleejtimes.com/business/bank-of-japan-chief-signals-strong-chance-of-december-rate-hike",
-   "news": "Bank of Japan rate hike",
+   "news": "\"Bank of Japan\" OR BOJ interest rates",
    "summary": "Holding at 1.25%. Governor Ueda has signalled a hike to 1.5% at the 17–18 Dec meeting."
   },
   {
@@ -95,7 +95,7 @@
    "stance": "Accommodative",
    "source": "Xinhua via China Daily, 20 Nov 2026",
    "url": "https://www.chinadailyhk.com/hk/article/642965",
-   "news": "China loan prime rate PBOC",
+   "news": "China \"loan prime rate\" OR PBOC",
    "summary": "Unchanged at 3.00% for an 18th month. Next monthly fixing around 21 Dec."
   }
  ]
