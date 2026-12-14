@@ -7,7 +7,7 @@ import * as P from "./prompts.js";
 import * as LAB from "./lab.js";
 import * as W from "./watch.js";
 import { COMPANIES } from "./companies.js";
-import { clusterItems } from "./cluster.js";
+import { clusterItems, storyWords } from "./cluster.js";
 const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india|the|and)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 // ---------- small helpers ----------
@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v32:";
+const CACHE_V = "v33:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -109,7 +109,7 @@ async function fetchDesk(id, force) {
   const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
   // Only a complete, non-empty result is reused; anything that failed or came back empty is fetched again.
   if (!force && hit && Date.now() - hit.at < NEWS_TTL && !hit.failed && hit.groups.some(g => g.items.length)) return (memo[k] = hit);
-  const list = searches(id, profile);
+  const list = searches(id, { ...profile, newsroom: await loadNewsroom() });
   // Group searches by look-back window so each window is one request.
   const byDays = {};
   list.forEach(s => (byDays[s.days] = byDays[s.days] || []).push(s));
@@ -327,13 +327,45 @@ function boldNames(html) {
   return boldFacts(html.replace(nameRe, (m, pre, name) => `${pre}<strong>${name}</strong>`));
 }
 // The facts that make a headline worth reading: the people in it and the numbers.
-const VIPS = ["Modi", "Narendra Modi", "Trump", "Xi Jinping", "Xi", "Putin", "Zelensky", "Sitharaman", "Piyush Goyal", "Jaishankar", "Powell", "Lagarde", "Ambani", "Mukesh Ambani", "Adani", "Gautam Adani", "Chandrasekaran", "Nilekani", "Sam Altman", "Altman", "Elon Musk", "Musk", "Jensen Huang", "Satya Nadella", "Sundar Pichai", "Dario Amodei", "Zuckerberg", "OpenAI", "ChatGPT", "Anthropic", "Claude", "Gemini", "Nvidia", "RBI", "SEBI", "Fed", "ECB", "G20", "WTO", "IMF"];
-const VIP_RE = new RegExp(`(^|[^\\w&;>])(${VIPS.sort((a, b) => b.length - a.length).join("|")})(?![\\w])`, "g");
+// Who to bold: institutions that are always news, the weekly-checked names in data/newsroom.json,
+// and whatever names are trending in today's top stories. Nothing here needs editing by hand.
+const ALWAYS = ["RBI", "SEBI", "Fed", "ECB", "G20", "WTO", "IMF", "OPEC", "NATO", "UN"];
+let newsroom = null, trending = [], VIP_RE = null, vipKey = "";
+async function loadNewsroom() {
+  if (!newsroom) newsroom = await getJSON("/data/newsroom.json").catch(() => ({}));
+  return newsroom;
+}
+function vipRe() {
+  const N = newsroom || {}, names = [...ALWAYS, N.india_pm, ...(N.india_policymakers || []), ...(N.india_business_leaders || []), ...(N.world_leaders || []), ...(N.global_ceos || []), ...(N.ai_names || []), ...trending]
+    .filter(n => n && n.length >= 2).flatMap(n => { const w = n.split(" "); return w.length > 1 ? [n, w[w.length - 1]] : [n]; });
+  const key = names.join("|");
+  if (key !== vipKey || !VIP_RE) { vipKey = key; VIP_RE = new RegExp(`(^|[^\\w&;>])(${[...new Set(names)].sort((a, b) => b.length - a.length).map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w])`, "g"); }
+  return VIP_RE;
+}
+// Trending: names that several different stories in today's top news mention. Worked out fresh on every load.
+const NOT_NAMES = new Set("The A An In On At For To Of And Or But With From By As Is Are Was Be After Before Over Under Into About Amid New News Live Latest Update Watch Video Why How What When Where Who Which This That These Here There Says Said Report Reports Exclusive Breaking Opinion Analysis Explained Top Big First Last Next Day Week Month Year Today Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec India Indian US UK PM CEO Govt Government Minister Market Markets Stocks Stock Shares Sensex Nifty".split(" "));
+function findTrending(items) {
+  const cut = Date.now() - 36 * 36e5, count = new Map();
+  items.filter(i => (i.time || 0) >= cut).forEach(it => {
+    const seen = new Set();
+    // Runs of capitalised words, e.g. "G20 Summit", "Merz", "Supreme Court", "OpenAI".
+    for (const m of W.cleanTitle(it.title).matchAll(/\b([A-Z][\w'’.-]*[A-Za-z0-9](?:\s+(?:of\s+)?[A-Z][\w'’.-]*[A-Za-z0-9]){0,2})\b/g)) {
+      const words = m[1].split(/\s+/).filter(w => !NOT_NAMES.has(w.replace(/['’]s$/, "")));
+      if (!words.length) continue;
+      const term = words.join(" ").replace(/['’]s$/, "");
+      if (term.length < 3 || /^\d/.test(term) || seen.has(term)) continue;
+      seen.add(term); count.set(term, (count.get(term) || 0) + 1);
+    }
+  });
+  const ranked = [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).map(([t]) => t);
+  // Drop a name that is part of a longer trending one ("Merz" when "Friedrich Merz" is there).
+  return ranked.filter((t, i) => !ranked.slice(0, i).some(u => u.includes(t) || t.includes(u))).slice(0, 8);
+}
 const FIG_RE = /(^|[\s(])((?:US\$|\$|₹|Rs\.? ?|€|£|¥)\s?[\d,.]+\s?(?:lakh crore|crore|cr|billion|bn|million|mn|trillion|tn|[kmb])?\b|[\d,.]+\s?(?:lakh crore|crore|billion|million|trillion)\b|[\d.]+\s?%|[\d]+\s?(?:bps|bp|basis points)\b)/gi;
 function boldFacts(html) {
   // Only text outside existing <strong> tags is touched.
   return html.split(/(<strong>.*?<\/strong>)/).map(part => part.startsWith("<strong>") ? part
-    : part.replace(VIP_RE, (m, pre, n) => `${pre}<strong>${n}</strong>`).replace(FIG_RE, (m, pre, n) => `${pre}<strong>${n}</strong>`)).join("");
+    : part.replace(vipRe(), (m, pre, n) => `${pre}<strong>${n}</strong>`).replace(FIG_RE, (m, pre, n) => `${pre}<strong>${n}</strong>`)).join("");
 }
 // The first well-known company named in a headline that has a logo on file.
 const NO_LOGO = new Set(["Element", "Pace", "Curia", "ICON", "Advent", "Titan", "Ola", "Eternal", "NSF", "Waters", "GIC", "EQT", "Bain", "Jio", "Tata"]);
@@ -355,16 +387,17 @@ function coName(title) {
 }
 let leadersP = null;
 const loadLeaders = () => leadersP = leadersP || getJSON("/data/leaders.json").then(d => (leaders = d)).catch(() => (leaders = { companies: {}, fields: [], sites: {} }));
-function leadHtml(it) {
-  const i = reg(it);
-  const co = it.company && it.ci != null ? (watchList()[it.ci] || {}).site || siteFor(it.company) : titleSite(it.title);
-  return `<article class="lead">
-    <a class="lead-pic" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${pic(it, "lead-img")}</a>
+function leadHtml(it, related = []) {
+  const i = reg(it), age = Date.now() - (it.time || 0), outlets = (it.more || []).length + 1;
+  return `<article class="lead" style="--dc:${DESK_TINT[it.secId] || "var(--accent)"}">
     <div class="lead-txt">
-      <div class="kicker"><span class="kco">${co ? logo(co, 20) : ""}${esc(it.deskName || it.label || "Top story")}</span>${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>
+      <div class="lead-top"><span class="${age < 36e5 ? "live" : "ago"}">${esc(ageTxt(it.time).replace(/^(\d+) (min|hr)$/, (m, n, u) => `${n} ${u}${n === "1" ? "" : "s"}`).toUpperCase())} AGO</span><span class="kicker">${esc(it.secTitle || it.deskName || "Top story")}</span></div>
       <h2><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h2>
-      <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
-    </div></article>`;
+      <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)}${outlets > 1 ? ` · covered by ${outlets} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
+      ${related.length || (it.more || []).length ? `<div class="lead-more"><h4>More coverage</h4><ul>${related.map(r => `<li><a href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(r.title)))}</a><span class="meta">${esc(r.source)} · ${esc(timeAgo(r.time))}</span></li>`).join("")}${(it.more || []).slice(0, related.length ? 2 : 4).map(m => `<li><a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">Read it on ${esc(m.source)}</a><span class="meta">${esc(timeAgo(m.time))}</span></li>`).join("")}</ul></div>` : ""}
+    </div>
+    <a class="lead-pic" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${pic(it, "lead-img")}</a>
+  </article>`;
 }
 // Other outlets that reported the same event.
 const moreSrc = it => (it.more || []).length ? `<details class="srcs"><summary>+${it.more.length} more source${it.more.length > 1 ? "s" : ""}</summary><ul>${it.more.map(m => `<li><a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">${m.site ? logo(m.site, 14) : ""}${esc(m.source)}</a>${m.time ? ` <span class="meta">· ${esc(timeAgo(m.time))}</span>` : ""}</li>`).join("")}</ul></details>` : "";
@@ -378,7 +411,7 @@ function storyLi(it, showDesk, hidden, thumb) {
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
     ${kick}
     <div class="sb"><h4>${tco ? logo(tco, 18) : ""}<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>${thumb ? pic(it, "thumb") : ""}</div>
-    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · ${esc(timeAgo(it.time))}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>${moreSrc(it)}</li>`;
+    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · <span class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(timeAgo(it.time))}</span></span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>${moreSrc(it)}</li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
@@ -451,6 +484,7 @@ PAGES.front = () => {
   </div>
   <div class="tape" id="tape" aria-label="Live market prices"><div class="tape-track" id="tapeTrack">${tapeList().map(([, n]) => `<div class="tq"><b>${esc(n)}</b><span class="meta">…</span></div>`).join("").repeat(2)}</div></div>
   <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap the tape to pause.</p>
+  <nav class="trend" id="trend" aria-label="Trending"></nav>
   <div id="frontLead"></div>
   <div id="frontNews">${skeleton(8)}</div>
   <div class="section-title"><h3>Tools</h3><a href="#desks">All desks →</a></div>
@@ -462,7 +496,8 @@ PAGES.front = () => {
   </div>
   ${install()}
   ${foot()}</div>
-  <aside class="front-side" aria-label="Markets and dates">
+  <aside class="front-side" aria-label="Latest, markets and dates">
+    <div class="sc"><h3>Latest</h3><ol class="latest-rail" id="sLatest">${skeleton(4)}</ol></div>
     <div class="sc"><h3>Markets</h3><div id="sMk">${skeleton(3)}</div></div>
     ${rivalTickerList().length ? `<div class="sc"><h3>Your rivals today</h3><div id="sRiv">${skeleton(4)}</div><p class="meta" id="sRivT"></p></div>` : ""}
     <div class="sc"><h3>Coming up</h3><div id="sCal">${skeleton(2)}</div><a class="sc-more" href="#week">Week ahead →</a></div>
@@ -552,24 +587,50 @@ async function fillFront(force) {
   const box = $("frontNews"); if (!box) return;
   fillTape(force);
   let secs;
-  try { secs = await frontSections(force); } catch { secs = []; }
+  try { [secs] = await Promise.all([frontSections(force), loadNewsroom()]); } catch { secs = []; }
   if (!$("frontNews")) return;
   frontCache = secs.flatMap(x => x.items);
   if (!frontCache.length) { box.innerHTML = `<p class="empty">Couldn't load headlines just now. Check your connection, then <button class="linkbtn" data-act="refresh">try again</button>.</p>`; return; }
   await loadLeaders();
   if (!$("frontNews")) return;
-  // On a laptop the top story gets a big picture of its own, and each section's first story a small one.
-  const wide = isWide();
-  let lead = null;
-  // The big story is the newest of each section's top story, so the lead changes through the day.
-  if (wide) { const s0 = secs.filter(x => x.items.length).sort((a, b) => (b.items[0].time || 0) - (a.items[0].time || 0))[0]; if (s0) { lead = { ...s0.items[0], deskName: s0.items[0].deskName || s0.title }; secs = secs.map(x => x === s0 ? { ...x, items: x.items.slice(1) } : x); } }
-  $("frontLead").innerHTML = lead ? leadHtml(lead) : "";
-  box.innerHTML = secs.filter(sec => sec.items.length || sec.failed).map(sec => `
-    <section class="fsec" aria-labelledby="fs-${sec.id}">
-      <div class="section-title"><h3 id="fs-${sec.id}">${esc(sec.title)}</h3><a href="${deskHref(sec.id)}">See all →</a></div>
-      ${sec.items.length ? `<ul class="stories">${sec.items.map((it, j) => storyLi(it, true, false, wide && j === 0)).join("")}</ul>` : sec.failed ? `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>` : `<p class="empty">Nothing new from verified sources today.</p>`}
+  trending = findTrending(frontCache);
+  frontSecs = secs; frontFilter = "";
+  renderFront();
+}
+// Front page, built the way the big news sites do it: a trending bar, one lead story with its other coverage,
+// sections with a featured story and a grid below, and a "Latest" rail with times.
+let frontSecs = [], frontFilter = "";
+const DESK_TINT = { top: "var(--accent)", rivals: "#8a1f2b", people: "#6b4e9b", industry: "#1f6b6b", economy: "#1f4e8a", tech: "#8a5a12", city: "#5a5a5a" };
+const ageTxt = t => { const m = Math.round((Date.now() - (t || 0)) / 6e4); return m < 60 ? `${Math.max(1, m)} min` : m < 1440 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} d`; };
+function renderFront() {
+  const box = $("frontNews"); if (!box) return;
+  const f = frontFilter.toLowerCase(), has = it => !f || it.title.toLowerCase().includes(f);
+  let secs = frontSecs.map(x => ({ ...x, items: x.items.filter(has) }));
+  const all = secs.flatMap(x => x.items.map(it => ({ ...it, secId: x.id, secTitle: x.title })));
+  // The lead is the story the most outlets are covering in the last 12 hours, so it really is the biggest one.
+  const fresh = all.filter(i => (i.time || 0) > Date.now() - 12 * 36e5);
+  const lead = [...(fresh.length ? fresh : all)].sort((a, b) => ((b.more || []).length - (a.more || []).length) || (b.time || 0) - (a.time || 0))[0];
+  if (lead) secs = secs.map(x => ({ ...x, items: x.items.filter(i => i.link !== lead.link) }));
+  const lw = lead ? storyWords(lead.title) : null;
+  const related = lead ? all.filter(i => i.link !== lead.link && [...storyWords(i.title)].filter(w => lw.has(w)).length >= 2).slice(0, 3) : [];
+  $("trend").innerHTML = trending.length ? `<b>Trending</b>${trending.map(t => `<button data-act="trend" data-t="${esc(t)}" aria-pressed="${frontFilter === t}">${esc(t)}</button>`).join("")}${frontFilter ? `<button data-act="trend" data-t="" class="clr">Show all ×</button>` : ""}` : "";
+  $("frontLead").innerHTML = lead ? leadHtml(lead, related) : "";
+  box.innerHTML = (frontFilter ? `<p class="meta">Showing stories about <b>${esc(frontFilter)}</b>.</p>` : "") + secs.filter(sec => sec.items.length || (sec.failed && !f)).map(sec => `
+    <section class="fsec" aria-labelledby="fs-${sec.id}" style="--dc:${DESK_TINT[sec.id] || "var(--accent)"}">
+      <div class="sec-h"><h3 id="fs-${sec.id}"><a href="${deskHref(sec.id)}">${esc(sec.title)}<span aria-hidden="true"> ›</span></a></h3></div>
+      ${sec.items.length ? `${featHtml(sec.items[0])}${sec.items.length > 1 ? `<ul class="stories grid2">${sec.items.slice(1).map(it => storyLi(it, true, false, false)).join("")}</ul>` : ""}` : `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>`}
     </section>`).join("")
-    + `<p class="meta front-upd" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())} <button class="linkbtn" data-act="refresh">Refresh</button></p>`;
+    + `<p class="meta front-upd" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())}</p>`;
+  const rail = $("sLatest");
+  if (rail) rail.innerHTML = [...frontCache].sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8).map(it => `<li><time class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(ageTxt(it.time))}</time><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></li>`).join("");
+}
+function featHtml(it) {
+  const i = reg(it), age = Date.now() - (it.time || 0);
+  return `<article class="feat">${pic(it, "feat-img")}<div class="feat-txt">
+    <div class="kicker">${esc(it.deskName || it.label || "")}${it.why ? ` <span class="tag">${esc(it.why)}</span>` : ""}</div>
+    <h3><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h3>
+    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)} · <span class="${age < 36e5 ? "tnew" : ""}">${esc(timeAgo(it.time))}</span>${(it.more || []).length ? ` · ${it.more.length + 1} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
+  </div></article>`;
 }
 let frontCache = [];
 // The industry brief: rivals' most relevant stories, the industry desk, and rival share moves.
@@ -1854,6 +1915,7 @@ view.addEventListener("click", e => {
   else if (a === "cityf") { expCity = expCity === b.dataset.c ? "" : b.dataset.c; renderExpansion(); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
+  else if (a === "trend") { frontFilter = frontFilter === b.dataset.t ? "" : b.dataset.t; renderFront(); $("trend").scrollIntoView({ block: "nearest" }); }
   else if (a === "refreshall") {
     // Everything fetched again: news, prices, charts.
     Object.keys(memo).forEach(k => delete memo[k]);
