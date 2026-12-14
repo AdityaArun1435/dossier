@@ -1,6 +1,6 @@
 // GET /api/news?q=...&q=...&days=1&n=8
 // Fetches Google News RSS for up to 8 queries in parallel and returns clean JSON.
-import { googleNewsUrl, parseRss, cleanQuery } from "../lib/rss.js";
+import { googleNewsUrl, parseRss, cleanQuery, TOPICS, topicUrl } from "../lib/rss.js";
 
 const UA = "Mozilla/5.0 (compatible; DossierBrief/1.0)";
 
@@ -16,7 +16,10 @@ async function fetchTry(q, days, n, all, own) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const r = await fetch(googleNewsUrl(q, days), { headers: { "User-Agent": UA }, signal: ctrl.signal });
+    // "topic:WORLD" reads Google's editor-picked World feed instead of a keyword search.
+    const topic = (q.match(/^topic:([A-Z]+)$/) || [])[1];
+    const url = topic && TOPICS.includes(topic) ? topicUrl(topic) : googleNewsUrl(q, days);
+    const r = await fetch(url, { headers: { "User-Agent": UA }, signal: ctrl.signal });
     if (!r.ok) return { q, items: [], error: `upstream ${r.status}` };
     // Google sometimes ignores "when:" on grouped searches and returns years-old stories; enforce the window here.
     return { q, items: parseRss(await r.text(), n, { trustedOnly: !all, own, since: Date.now() - (days + 1) * 864e5 }) };

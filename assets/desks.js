@@ -97,16 +97,19 @@ export function searches(id, p) {
     case "rivals":
       return []; // Rivals are searched by Competitor Watch.
     case "people": {
-      // Leadership news by topic, never one section per person: nobody has time to curate a list.
+      // Everyone who matters, found automatically: no list for the reader to keep.
       const g = guard(p), words = industryWords(p), iq = industryQueries(p).slice(0, 3);
       const LEADQ = '(appoints OR appointed OR names OR "new CEO" OR "steps down" OR resigns OR "chief executive" OR "managing director")';
       const rivals = [...new Set([...(p.watch || []).map(c => String(c.name || "").split("/")[0].trim()), ...(p.competitors || [])].filter(Boolean))];
-      const ppl = (p.people || []).slice(0, 24).map(person).filter(x => x.name);
       const chunk = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) : o.push([x]), o), []);
       return [
+        { q: `Modi (visit OR summit OR bilateral OR talks OR deal OR agreement OR meets)`, days: 3, label: "PM Modi & India's diplomacy", must: "topic" },
+        { q: `Sitharaman OR "Piyush Goyal" OR "RBI Governor" OR "SEBI chief" OR "Jaishankar"`, days: 3, label: "India's policymakers", must: "topic" },
+        { q: `(Ambani OR Adani OR Chandrasekaran OR Nilekani OR "Kumar Mangalam Birla" OR "Uday Kotak" OR "Anand Mahindra") -cricket`, days: 3, label: "India's business leaders", must: "topic" },
+        { q: `"Sam Altman" OR "Elon Musk" OR "Jensen Huang" OR "Satya Nadella" OR "Sundar Pichai" OR "Dario Amodei" OR "Mark Zuckerberg"`, days: 3, label: "Global CEOs", must: "topic" },
+        { q: `(president OR "prime minister" OR chancellor) (summit OR talks OR visit OR deal) world leaders`, days: 2, label: "World leaders", must: "topic" },
         ...iq.map(q => ({ q: `(${q}) ${LEADQ}`, days: 30, label: "Leadership moves in your industry", must: "fieldlead", ...g, field: words })),
         ...chunk(rivals, 6).map(c => ({ q: `(${c.map(n => `"${n}"`).join(" OR ")}) ${LEADQ}`, days: 60, label: "At your rivals", must: "anylead", names: c, ...g })),
-        ...chunk(ppl, 5).map(c => ({ q: c.map(x => `"${x.name}"`).join(" OR "), days: 60, label: "Leaders you track, in the news", must: "anyperson", names: c.map(x => x.name), ...g })),
         { q: `${country} (appoints OR appointed) (CEO OR "managing director" OR CFO OR chairman)`, days: 7, label: `Top appointments in ${country}`, must: "lead" }];
     }
     case "industry": {
@@ -120,16 +123,24 @@ export function searches(id, p) {
         { q: `${any} (raises OR funding OR IPO OR stake)`, days: 21, label: "Deals & funding", must: "fund", ...g },
         { q: `${any} (regulation OR regulator OR guidelines OR standards OR accreditation)`, days: 14, label: "Rules & regulation", must: "field", ...g }];
     }
+    case "top":
+      // Google's editors' picks: the day's biggest stories in India, business, the world and tech.
+      return ["TOP", "NATION", "BUSINESS", "WORLD", "TECHNOLOGY"].map(t => ({ q: `topic:${t}`, days: 1, label: "Top stories", must: "topic" }));
     case "economy":
-      return [{ q: `RBI OR "Indian economy" OR GST OR SEBI OR "Union Budget"`, days: 2, label: `${country} economy & policy` },
+      return [{ q: "topic:NATION", days: 1, label: "Top stories in India", must: "topic" },
+        { q: `Modi (visit OR summit OR bilateral OR talks OR deal OR agreement OR meets)`, days: 3, label: "PM Modi & diplomacy", must: "topic" },
+        { q: "topic:BUSINESS", days: 1, label: "Business headlines", must: "topic" },
+        { q: `RBI OR "Indian economy" OR GST OR SEBI OR "Union Budget"`, days: 2, label: `${country} economy & policy` },
         { q: `India government policy business`, days: 2, label: "Government" },
         { q: `"Federal Reserve" OR "global economy" OR tariffs OR "oil prices"`, days: 2, label: "Global economy" },
+        { q: "topic:WORLD", days: 1, label: "World headlines", must: "topic" },
         { q: `geopolitics OR war OR sanctions OR summit`, days: 1, label: "Geopolitics" },
         ...p.regions.filter(r => !/^india$/i.test(r)).slice(0, 2).map(r => ({ q: `${r} economy business`, days: 3, label: r }))];
     case "tech":
-      return [{ q: `"artificial intelligence" ${ind}`, days: 7, label: `AI in ${ind}` },
-        { q: `automation OR robotics OR digital ${ind}`, days: 7, label: "Automation & digital" },
-        { q: `"generative AI" enterprise OR OpenAI OR Anthropic OR Google Gemini`, days: 3, label: "AI industry" }];
+      return [{ q: `OpenAI OR ChatGPT OR GPT OR Anthropic OR Claude OR Gemini OR "Meta AI" OR Copilot OR DeepSeek OR Grok`, days: 3, label: "AI launches & models", must: "topic" },
+        { q: "topic:TECHNOLOGY", days: 1, label: "Big in tech", must: "topic" },
+        { q: `"artificial intelligence" ${ind}`, days: 7, label: `AI in ${ind}` },
+        { q: `automation OR robotics OR digital ${ind}`, days: 7, label: "Automation & digital" }];
     case "city":
       return [{ q: `${p.city} business OR investment OR infrastructure`, days: 4, label: `${p.city} business` },
         { q: `${p.city} metro OR airport OR port OR "industrial park"`, days: 7, label: "Infrastructure" }];

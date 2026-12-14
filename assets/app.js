@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v30:";
+const CACHE_V = "v31:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -109,7 +109,7 @@ async function fetchDesk(id, force) {
   const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
   // Only a complete, non-empty result is reused; anything that failed or came back empty is fetched again.
   if (!force && hit && Date.now() - hit.at < NEWS_TTL && !hit.failed && hit.groups.some(g => g.items.length)) return (memo[k] = hit);
-  const list = searches(id, id === "people" ? { ...profile, people: await trackedPeople() } : profile);
+  const list = searches(id, profile);
   // Group searches by look-back window so each window is one request.
   const byDays = {};
   list.forEach(s => (byDays[s.days] = byDays[s.days] || []).push(s));
@@ -191,8 +191,8 @@ const forPrompt = items => items.map(i => ({ ...i, when: timeAgo(i.time) }));
 // Front page: take the freshest few from each desk, in a fixed editorial order.
 // The rivals list: Competitor Watch if set, otherwise the competitors from the profile.
 const watchList = () => (profile.watch || []).length ? profile.watch : (profile.competitors || []).map(name => ({ name, site: "", ticker: "" }));
-const deskTitle = id => ({ rivals: "Your rivals", people: "People & moves", industry: `Your industry`, economy: "Economy & markets", tech: "Tech & AI", city: profile.city || "Your city" })[id];
-const deskHref = id => id === "rivals" ? "#watch" : `#desk-${id}`;
+const deskTitle = id => ({ top: "Top stories", rivals: "Your rivals", people: "People & moves", industry: `Your industry`, economy: "Economy & markets", tech: "Tech & AI", city: profile.city || "Your city" })[id];
+const deskHref = id => id === "rivals" ? "#watch" : id === "top" ? "#desk-economy" : `#desk-${id}`;
 // Rivals read newest first; weak stories are already filtered out by relevance.
 // Front page rivals: the last three days come first, most important first; older stories only fill gaps.
 // Without this, one big deal from last week sits at the top for days.
@@ -212,7 +212,8 @@ async function claimedBefore(id, force) {
 
 // Front page: a few stories from each desk, under its own heading, in the order the reader's role cares about.
 async function frontSections(force) {
-  const mix = frontMix(profile.lensRole).filter(([id]) => id !== "rivals" || watchList().length);
+  // The day's biggest stories lead the page, whatever the reader's role.
+  const mix = [["top", 5], ...frontMix(profile.lensRole).filter(([id]) => id !== "rivals" || watchList().length)];
   const data = {}, failed = new Set();
   await Promise.all(mix.map(async ([id]) => {
     data[id] = id === "rivals" ? await fetchWatch(force).then(r => rankRivals(r.items)).catch(() => [])
@@ -220,7 +221,8 @@ async function frontSections(force) {
   }));
   const taken = [], picks = {};
   // Claim in priority order so a story goes to its proper home, then show in the role's order.
-  PRIORITY.forEach(id => {
+  // Top stories claim last, so a story about a rival stays under "Your rivals".
+  [...PRIORITY, "top"].forEach(id => {
     const entry = mix.find(m => m[0] === id); if (!entry) return;
     const n = entry[1], out = [];
     // One event, one row across the whole front page.
@@ -236,7 +238,8 @@ async function frontSections(force) {
       const lists = data[id] || [];
       while (out.length < n && lists.some(l => l.length)) for (const l of lists) { const it = l.shift(); if (it) take({ ...it, deskName: it.label }); if (out.length >= n) break; }
     }
-    picks[id] = out;
+    // Newest first within every section.
+    picks[id] = out.sort((a, b) => (b.time || 0) - (a.time || 0));
   });
   return mix.map(([id]) => ({ id, title: deskTitle(id), items: picks[id] || [], failed: failed.has(id) }));
 }
@@ -321,7 +324,16 @@ function boldNames(html) {
     const word = `(?:${stop}[A-Z][\\w'’.-]*|&amp;)`;
     nameRe = new RegExp(`(^|[^\\w&;>])((?:${word}\\s){1,3}${CO_SUFFIX}|${known.join("|")})(?![\\w])`, "g");
   }
-  return html.replace(nameRe, (m, pre, name) => `${pre}<strong>${name}</strong>`);
+  return boldFacts(html.replace(nameRe, (m, pre, name) => `${pre}<strong>${name}</strong>`));
+}
+// The facts that make a headline worth reading: the people in it and the numbers.
+const VIPS = ["Modi", "Narendra Modi", "Trump", "Xi Jinping", "Xi", "Putin", "Zelensky", "Sitharaman", "Piyush Goyal", "Jaishankar", "Powell", "Lagarde", "Ambani", "Mukesh Ambani", "Adani", "Gautam Adani", "Chandrasekaran", "Nilekani", "Sam Altman", "Altman", "Elon Musk", "Musk", "Jensen Huang", "Satya Nadella", "Sundar Pichai", "Dario Amodei", "Zuckerberg", "OpenAI", "ChatGPT", "Anthropic", "Claude", "Gemini", "Nvidia", "RBI", "SEBI", "Fed", "ECB", "G20", "WTO", "IMF"];
+const VIP_RE = new RegExp(`(^|[^\\w&;>])(${VIPS.sort((a, b) => b.length - a.length).join("|")})(?![\\w])`, "g");
+const FIG_RE = /(^|[\s(])((?:US\$|\$|₹|Rs\.? ?|€|£|¥)\s?[\d,.]+\s?(?:lakh crore|crore|cr|billion|bn|million|mn|trillion|tn|[kmb])?\b|[\d,.]+\s?(?:lakh crore|crore|billion|million|trillion)\b|[\d.]+\s?%|[\d]+\s?(?:bps|bp|basis points)\b)/gi;
+function boldFacts(html) {
+  // Only text outside existing <strong> tags is touched.
+  return html.split(/(<strong>.*?<\/strong>)/).map(part => part.startsWith("<strong>") ? part
+    : part.replace(VIP_RE, (m, pre, n) => `${pre}<strong>${n}</strong>`).replace(FIG_RE, (m, pre, n) => `${pre}<strong>${n}</strong>`)).join("");
 }
 // The first well-known company named in a headline that has a logo on file.
 const NO_LOGO = new Set(["Element", "Pace", "Curia", "ICON", "Advent", "Titan", "Ola", "Eternal", "NSF", "Waters", "GIC", "EQT", "Bain", "Jio", "Tata"]);
@@ -461,7 +473,7 @@ PAGES.front = () => {
 const WIDE = matchMedia("(min-width: 1100px)");
 const isWide = () => WIDE.matches;
 // The story's own picture, found by /api/img. Removed quietly if there is none.
-const pic = (it, cls) => /^https:\/\//.test(it.link || "") ? `<img class="${cls}" src="/api/img?u=${encodeURIComponent(it.link)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+const pic = (it, cls) => /^https:\/\//.test(it.link || "") ? `<img class="${cls}" src="/api/img?u=${encodeURIComponent(it.link)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth<300||this.naturalWidth/this.naturalHeight<1.25||this.naturalWidth/this.naturalHeight>2.6)this.remove()" onerror="this.remove()">` : "";
 const CUR = { AUD: "A$", USD: "$", EUR: "€", INR: "₹", GBP: "£", CHF: "CHF ", HKD: "HK$", CNY: "¥", JPY: "¥", SGD: "S$", CAD: "C$" };
 const priceTxt = q => /^\^/.test(q.symbol || "") ? fmt(q.price) : q.currency === "GBp" ? `${fmt(q.price, 0)}p` : `${CUR[q.currency] || ""}${fmt(q.price)}`;
 function sideRow(s, n, q, site) {
@@ -643,7 +655,7 @@ function deskPage(id) {
   <p class="lede">${esc(d.blurb)}</p></div>
   <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="desk" data-id="${id}">Brief me on this desk</button></div>
   <div id="deskNews">${skeleton(6)}</div>
-  ${id === "people" ? peopleBlock() : ""}${foot()}`;
+  ${foot()}`;
 }
 
 // Logos: each company's own site icon, fetched through Google's public favicon service. Hidden if missing.
@@ -724,7 +736,6 @@ async function fillDesk(id, force) {
   // Stories that belong to a higher desk are shown there, not repeated here.
   res = { ...res, groups: res.groups.map(g => ({ ...g, items: g.items.filter(it => !owned.has(hkey(it.title))) })) };
   deskCache[id] = res;
-  if (id === "people") fillTrack();
   // People with no news this month are listed once at the end, not as empty sections.
   const quiet = res.groups.filter(g => g.person && !g.items.length && !g.error).map(g => g.label);
   // Only sections with news are shown; a search that found nothing just isn't listed.
@@ -1634,6 +1645,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || Date.now() - shownAt < NEWS_TTL) return;
   if (route === "front" || route === "watch" || route === "rates" || route.startsWith("desk-")) go();
 });
+setInterval(() => { const t = $("refT"); if (t) t.textContent = `Updated ${timeAgo(shownAt)}`; }, 30000);
 function go() {
   shownAt = Date.now();
   let r = (location.hash || "").replace(/^#/, "") || (profile ? "front" : "setup");
@@ -1642,7 +1654,8 @@ function go() {
   if (r.startsWith("desk-")) { const old = r.slice(5), now = LEGACY[old] || old; if (now === "rivals") { history.replaceState(null, "", "#watch"); r = "watch"; } else if (now !== old) { history.replaceState(null, "", `#desk-${now}`); r = `desk-${now}`; } }
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
-  view.innerHTML = `<div class="page page-${esc(r.startsWith("desk-") ? "desk" : r)}">${html}</div>`;
+  const refresh = profile && !["setup", "manual", "profile"].includes(r) ? `<div class="refbar"><span class="meta" id="refT">Updated just now</span><button class="refbtn" data-act="refreshall" aria-label="Refresh news and prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh</button></div>` : "";
+  view.innerHTML = `<div class="page page-${esc(r.startsWith("desk-") ? "desk" : r)}">${refresh}${html}</div>`;
   const tab = r.startsWith("desk-") || ["watch", "week", "group", "earnings", "rates", "world", "deals", "expansion", "lab", "costs", "reports"].includes(r) ? "desks" : r;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("tabs").hidden = !profile || r === "setup" || r === "manual";
@@ -1742,6 +1755,14 @@ view.addEventListener("click", e => {
   else if (a === "cityf") { expCity = expCity === b.dataset.c ? "" : b.dataset.c; renderExpansion(); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
+  else if (a === "refreshall") {
+    // Everything fetched again: news, prices, charts.
+    Object.keys(memo).forEach(k => delete memo[k]);
+    try { Object.keys(sessionStorage).filter(k => k.startsWith(CACHE_V)).forEach(k => sessionStorage.removeItem(k)); } catch {}
+    Object.keys(deskCache).forEach(k => delete deskCache[k]);
+    stockMem.clear(); watchData = null;
+    toast("Getting the latest news and prices…", 1800); go();
+  }
   else if (a === "refresh") {
     if (route === "front") { $("frontNews").innerHTML = skeleton(6); fillFront(true); }
     else if (route.startsWith("desk-")) { $("deskNews").innerHTML = skeleton(6); fillDesk(route.slice(5), true); }

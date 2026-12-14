@@ -56,6 +56,8 @@ export function pickImage(html, base) {
   for (const key of want) {
     const m = metas.find(t => (attr(t, "property") || attr(t, "name")).toLowerCase() === key);
     const v = m && attr(m, "content").replace(/&amp;/g, "&").trim();
+    // Publisher logos and default share cards are not pictures of the story.
+    if (v && /logo|default|placeholder|fallback|brand|favicon|og-image|share-image|social-share|icon/i.test(v)) return "";
     if (v) { try { const u = new URL(v, base).href.replace(/^http:/, "https:"); if (publicHttps(u)) return u; } catch {} }
   }
   const link = (head.match(/<link\b[^>]*rel=["']image_src["'][^>]*>/i) || [])[0];

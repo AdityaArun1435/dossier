@@ -623,7 +623,7 @@ details.track[open] summary::after{content:"Hide"}
   .page-earnings #finBox>.empty,.page-earnings #finBox>.fin-priv{grid-column:1/-1}
 }
 .story .sb:has(.thumb) h4{padding-right:0}
-.story:not(:has(.kicker)) .sb .thumb{margin-top:30px}
+.story .sb .thumb{margin-top:2px;align-self:flex-start}
 
 /* reports: markets as tiles, biggest moves first */
 .mk-sum{margin:10px 0 0;font:400 17px/1.45 var(--serif);color:var(--ink)}
@@ -644,3 +644,12 @@ details.track[open] summary::after{content:"Hide"}
 .srcs a{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);text-decoration:none}
 .srcs a:hover{text-decoration:underline}
 .srcs .logo{border-radius:4px}
+
+/* Refresh, on every page */
+.refbar{position:sticky;top:8px;z-index:5;display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:0 0 6px;pointer-events:none}
+.refbar>*{pointer-events:auto}
+.refbar .meta{background:var(--paper);padding:2px 8px;border-radius:99px}
+.refbtn{display:inline-flex;align-items:center;gap:6px;font:500 13px/1 Inter,system-ui,sans-serif;padding:8px 14px;border-radius:99px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.refbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.refbtn:hover{border-color:var(--ink)}
+.story h4 strong,.lead h2 strong{font-weight:700}

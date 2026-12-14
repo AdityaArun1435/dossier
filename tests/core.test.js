@@ -88,9 +88,9 @@ test("people: parse AI list, keep commas inside brackets, build person searches"
   assert.deepEqual(person("Nikhil Kamath (Zerodha, True Beacon)"), { name: "Nikhil Kamath", org: "Zerodha, True Beacon" });
   const p = normalise({ ...SAMPLE, people: "A B (X Ltd), C D" });
   const s = searches("people", p);
-  // Tracked people share one section; no search per person.
-  const tracked = s.filter(x => x.must === "anyperson");
-  assert.equal(tracked.length, 1); assert.equal(tracked[0].q, '"A B" OR "C D"'); assert.ok(!s.some(x => x.person));
+  // No list to keep: the desk follows India's and the world's leaders, the industry and the rivals automatically.
+  assert.ok(!s.some(x => x.must === "anyperson") && !s.some(x => x.person));
+  assert.ok(s.some(x => /Modi/.test(x.q)) && s.some(x => /Altman/.test(x.q)));
   assert.ok(keep("anyperson", "Ravi Menon named chairman of Acme Industries", "", [], { names: ["Asha Rao", "Ravi Menon"] }));
   assert.ok(!keep("anyperson", "Acme names new chairman", "", [], { names: ["Asha Rao", "Ravi Menon"] }));
   assert.ok(s.some(x => /appointed/.test(x.q)) && !s.some(x => /acquires/.test(x.q)), "deals live in the industry desk, not here");
