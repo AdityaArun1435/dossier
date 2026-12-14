@@ -24,7 +24,7 @@ export function publicHttps(u) {
 }
 
 // A Google News article id -> the publisher's URL, through Google's own decoding endpoint.
-async function resolveGoogle(link) {
+export async function resolveGoogle(link) {
   const id = (new URL(link).pathname.match(/\/(?:rss\/)?articles\/([^/?]+)/) || [])[1];
   if (!id) return "";
   const page = await get(`https://news.google.com/articles/${id}`);

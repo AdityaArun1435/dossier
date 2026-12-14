@@ -14,7 +14,8 @@ const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited
 const $ = id => document.getElementById(id);
 const view = $("view");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const safeUrl = u => (/^https:\/\//.test(String(u || "")) ? u : "#");
+// Google News links go through /api/go, which opens the publisher's own page instead of Google's redirect.
+const safeUrl = u => { u = String(u || ""); if (/^https:\/\/news\.google\.com\/(rss\/)?articles\//.test(u)) return `/api/go?u=${encodeURIComponent(u)}`; return /^https:\/\//.test(u) ? u : "#"; };
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
@@ -85,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v29:";
+const CACHE_V = "v30:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -193,7 +194,12 @@ const watchList = () => (profile.watch || []).length ? profile.watch : (profile.
 const deskTitle = id => ({ rivals: "Your rivals", people: "People & moves", industry: `Your industry`, economy: "Economy & markets", tech: "Tech & AI", city: profile.city || "Your city" })[id];
 const deskHref = id => id === "rivals" ? "#watch" : `#desk-${id}`;
 // Rivals read newest first; weak stories are already filtered out by relevance.
-const rankRivals = items => [...items].sort((a, b) => (b.time || 0) - (a.time || 0));
+// Front page rivals: the last three days come first, most important first; older stories only fill gaps.
+// Without this, one big deal from last week sits at the top for days.
+const rankRivals = items => {
+  const cut = Date.now() - 3 * 864e5, fresh = i => (i.time || 0) >= cut;
+  return [...items].sort((a, b) => (fresh(b) - fresh(a)) || (fresh(a) ? (b.score || 0) - (a.score || 0) : 0) || (b.time || 0) - (a.time || 0));
+};
 
 // Stories already owned by a higher-priority desk, so each story lives in one place.
 async function claimedBefore(id, force) {
@@ -543,7 +549,8 @@ async function fillFront(force) {
   // On a laptop the top story gets a big picture of its own, and each section's first story a small one.
   const wide = isWide();
   let lead = null;
-  if (wide) { const s0 = secs.find(x => x.items.length); if (s0) { lead = { ...s0.items[0], deskName: s0.items[0].deskName || s0.title }; secs = secs.map(x => x === s0 ? { ...x, items: x.items.slice(1) } : x); } }
+  // The big story is the newest of each section's top story, so the lead changes through the day.
+  if (wide) { const s0 = secs.filter(x => x.items.length).sort((a, b) => (b.items[0].time || 0) - (a.items[0].time || 0))[0]; if (s0) { lead = { ...s0.items[0], deskName: s0.items[0].deskName || s0.title }; secs = secs.map(x => x === s0 ? { ...x, items: x.items.slice(1) } : x); } }
   $("frontLead").innerHTML = lead ? leadHtml(lead) : "";
   box.innerHTML = secs.filter(sec => sec.items.length || sec.failed).map(sec => `
     <section class="fsec" aria-labelledby="fs-${sec.id}">
