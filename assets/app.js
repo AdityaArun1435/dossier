@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v31:";
+const CACHE_V = "v32:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -990,8 +990,6 @@ PAGES.earnings = () => `
     <button data-act="finset" data-set="mine" aria-pressed="${finSet === "mine" && mineTickers().length > 0}" ${mineTickers().length ? "" : "disabled"}>You &amp; rivals</button>
     <button data-act="finset" data-set="bell" aria-pressed="${finSet === "bell" || !mineTickers().length}">Bellwethers</button></div>
   ${mineTickers().length ? "" : `<p class="meta">Add your company's and rivals' tickers in <a href="#profile" class="linkbtn">Profile</a> to compare yourselves.</p>`}
-  <div class="seg" role="group" aria-label="Sort by" style="margin-top:4px">
-    ${[["growth", "Growth"], ["net", "Net %"], ["ebitda", "EBITDA %"], ["size", "Size"]].map(([k, l]) => `<button data-act="finsort" data-sort="${k}" aria-pressed="${finSort === k}">${l}</button>`).join("")}</div>
   <div class="btnrow"><button class="btn" data-act="finai">Explain these results for me</button></div>
   <div id="finBox" style="margin-top:8px">${skeleton(6)}</div>
   <p class="note">Figures from Yahoo Finance's fundamentals data, as reported in each company's latest quarter. Some companies report in a different currency from their share listing. Growth is year on year. Margins are calculated here from the reported figures.</p>${foot()}`;
@@ -1028,20 +1026,37 @@ async function fillEarnings(force) {
   } catch { box.innerHTML = `<p class="empty">Results data is unavailable right now. <button class="linkbtn" data-act="refresh">Try again</button></p>`; }
 }
 
+// One table: every company on one row, so growth and margins can be compared at a glance. Bars show size of each figure.
+function finSummary(rows) {
+  const ok = rows.filter(r => r.ok), me = ok.find(r => r.symbol === profile.company_ticker);
+  if (!me || ok.length < 3) return "";
+  const rank = (k, hi = true) => { const v = ok.filter(r => r[k] != null).sort((a, b) => hi ? b[k] - a[k] : a[k] - b[k]); const i = v.indexOf(me); return i < 0 ? null : [i + 1, v.length]; };
+  const line = (label, k) => { const r = rank(k); if (!r || me[k] == null) return ""; const [i, n] = r; const pos = i === 1 ? "the best" : i === n ? "the lowest" : i <= Math.ceil(n / 3) ? "near the top" : i > n - Math.ceil(n / 3) ? "near the bottom" : "mid-pack";
+    return `<li><b>${esc(label)} ${pctTxt(me[k])}</b>: ${pos}, ${ordinal(i)} of ${n}.</li>`; };
+  const fast = ok.filter(r => r.growth != null).sort((a, b) => b.growth - a.growth)[0], fat = ok.filter(r => r.em != null).sort((a, b) => b.em - a.em)[0];
+  return `<div class="fin-sum"><h3>How ${esc(me.name)} compares</h3><ul>${line("Revenue growth", "growth")}${line("EBITDA margin", "em")}${line("Net margin", "nm")}
+    ${fast && fast !== me ? `<li>Fastest grower: <b>${esc(fast.name)}</b> at ${pctTxt(fast.growth)}.</li>` : ""}${fat && fat !== me ? `<li>Richest margins: <b>${esc(fat.name)}</b>, ${pctTxt(fat.em)} EBITDA.</li>` : ""}</ul>
+    <p class="meta">Periods differ: some companies report quarters, others only full years. Check the Period column before comparing.</p></div>`;
+}
+const ordinal = n => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
 function renderFin() {
   const box = $("finBox"); if (!box) return;
   const key = { growth: "growth", net: "nm", ebitda: "em", size: "rev" }[finSort];
   const rows = [...finRows].sort((a, b) => (b.ok - a.ok) || ((b[key] ?? -Infinity) - (a[key] ?? -Infinity)));
   view.querySelectorAll("[data-act=finsort]").forEach(x => x.setAttribute("aria-pressed", x.dataset.sort === finSort));
-  box.innerHTML = rows.map(r => !r.ok ? `<div class="fin"><div class="fin-h">${logo(siteFor(r.name), 36)}<b class="fin-n">${esc(r.name)}</b><a class="meta" href="https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/financials" target="_blank" rel="noopener">${esc(r.symbol)} · figures on Yahoo →</a></div></div>` : `
-    <div class="fin">
-      <div class="fin-h">${logo(siteFor(r.name), 36)}<div class="fin-n"><b>${esc(r.name)}</b><div class="meta">${esc(qLabel(r.date, r.per))} · ${esc(r.cur || "")}${r.per === "year" ? ` · <span title="Reports half-yearly">latest full year</span>` : ""}</div></div></div>
-      <dl class="fin-g">
-        <div><dt>Revenue</dt><dd class="num">${money(r.rev, r.cur)}</dd><dd class="${r.growth == null ? "meta" : r.growth >= 0 ? "up" : "down"}">${r.growth == null ? "–" : (r.growth >= 0 ? "▲ " : "▼ ") + pctTxt(Math.abs(r.growth))} YoY</dd></div>
-        <div><dt>EBITDA</dt><dd class="num">${money(r.ebitda, r.cur)}</dd><dd class="meta">${pctTxt(r.em)} margin</dd></div>
-        <div><dt>Operating</dt><dd class="num">${money(r.op, r.cur)}</dd><dd class="meta">${pctTxt(r.om)} margin</dd></div>
-        <div><dt>Net profit</dt><dd class="num ${r.net < 0 ? "down" : ""}">${money(r.net, r.cur)}</dd><dd class="meta">${pctTxt(r.nm)} margin</dd></div>
-      </dl></div>`).join("") + (finSet !== "bell" && privateRivals().length ? `<p class="note fin-priv">Privately held, so no published figures: ${esc(privateRivals().join(", "))}.</p>` : "") || `<p class="empty">No companies to show.</p>`;
+  const ok = rows.filter(r => r.ok), max = k => Math.max(1, ...ok.map(r => Math.abs(r[k] ?? 0)));
+  const mg = max("growth"), me_ = max("em"), mn = max("nm");
+  const bar = (v, m) => v == null ? `<span class="meta">–</span>` : `<span class="fbar"><i class="${v < 0 ? "neg" : ""}" style="width:${Math.min(100, Math.abs(v) / m * 100).toFixed(1)}%"></i></span><span class="${v < 0 ? "down" : ""}">${pctTxt(v)}</span>`;
+  const th = (k, l) => `<th><button data-act="finsort" data-sort="${k}" aria-pressed="${finSort === k}">${l}${finSort === k ? " ↓" : ""}</button></th>`;
+  box.innerHTML = (finSet !== "bell" ? finSummary(rows) : "") + (ok.length ? `<div class="ftable-wrap"><table class="ftable">
+    <thead><tr><th>Company</th><th>Period</th>${th("size", "Revenue")}${th("growth", "Growth YoY")}${th("ebitda", "EBITDA margin")}${th("net", "Net margin")}</tr></thead>
+    <tbody>${ok.map(r => `<tr class="${r.symbol === profile.company_ticker ? "me" : ""}">
+      <td><span class="fco">${logo(siteFor(r.name), 22)}<b>${esc(r.name)}</b></span></td>
+      <td class="meta">${esc(qLabel(r.date, r.per))}</td>
+      <td class="num">${money(r.rev, r.cur)}</td>
+      <td>${bar(r.growth, mg)}</td><td>${bar(r.em, me_)}</td><td>${bar(r.nm, mn)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No results data right now.</p>`)
+    + (rows.filter(r => !r.ok).length ? `<p class="note">No figures from Yahoo for: ${rows.filter(r => !r.ok).map(r => `<a href="https://finance.yahoo.com/quote/${encodeURIComponent(r.symbol)}/financials" target="_blank" rel="noopener">${esc(r.name)}</a>`).join(", ")}.</p>` : "")
+    + (finSet !== "bell" && privateRivals().length ? `<p class="note">Privately held, so no published figures: ${esc(privateRivals().join(", "))}.</p>` : "");
 }
 
 // ---------- rates board ----------
@@ -1067,14 +1082,15 @@ async function fillRates() {
   try {
     ratesData = ratesData || await getJSON("/data/rates.json");
     const banks = ratesData.banks;
-    box.innerHTML = `<p class="meta" style="margin-top:14px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))}. ${esc(ratesData.note)}</p>` +
-      banks.map(b => `<div class="rate">
-        <div class="rate-h"><div><span class="kicker">${esc(b.country)}</span><b>${esc(b.bank)}</b></div>
-          <div class="rate-v">${esc(b.rate)}<small>${esc(b.measure)}</small></div></div>
-        <p class="rate-sum"><span class="tag ${b.dir === "up" ? "t-up" : b.dir === "down" ? "t-down" : "t-flat"}">${b.dir === "up" ? "Raised" : b.dir === "down" ? "Cut" : "On hold"}</span> ${esc(b.summary || "")}</p>
-        <dl class="rate-g"><div><dt>Last move</dt><dd>${esc(b.last)}</dd></div><div><dt>Next meeting</dt><dd>${esc(b.next)}</dd></div><div><dt>Stance</dt><dd>${esc(b.stance)}</dd></div></dl>
-        <p class="src"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p>
-        <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></div>`).join("");
+    // What happens next, in date order, then one table with every bank side by side.
+    const today = Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+    const soon = banks.map(b => ({ b, t: nextDate(b.next) })).filter(x => x.t != null && x.t >= today).sort((a, b) => a.t - b.t);
+    const tag = b => `<span class="tag ${b.dir === "up" ? "t-up" : b.dir === "down" ? "t-down" : "t-flat"}">${b.dir === "up" ? "Raised" : b.dir === "down" ? "Cut" : "On hold"}</span>`;
+    box.innerHTML = (soon.length ? `<div class="rnext"><h3>Coming up</h3><ol>${soon.map(({ b }) => `<li><b>${esc(shortDate(b.next))}</b><span>${esc(b.short)} decides. Now ${esc(b.rate)}; ${esc(b.stance.charAt(0).toLowerCase() + b.stance.slice(1))}.</span></li>`).join("")}</ol></div>` : "")
+      + `<div class="ftable-wrap"><table class="ftable rtable"><thead><tr><th>Central bank</th><th>Rate</th><th>Last move</th><th>Next decision</th></tr></thead><tbody>`
+      + banks.map(b => `<tr><td><b>${esc(b.bank)}</b><div class="meta">${esc(b.country)} · ${esc(b.measure)}</div></td><td class="num big">${esc(b.rate)}</td><td>${tag(b)} ${esc(b.last)}</td><td>${esc(b.next)}</td></tr>
+        <tr class="rsub"><td colspan="4"><p>${esc(b.summary || "")} <a class="meta" href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p><p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></td></tr>`).join("")
+      + `</tbody></table></div><p class="meta" style="margin-top:10px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))} against each central bank's own release.</p>`;
     const qs = banks.map(b => `q=${encodeURIComponent(b.news)}`).join("&");
     // A bank's latest headline has to name that bank; market wraps and week-ahead previews that only mention it are skipped.
     newsJSON(`/api/news?${qs}&days=14&n=10`).then(d => banks.forEach(b => {
@@ -1112,9 +1128,11 @@ PAGES.world = () => {
   <p class="meta"><a href="#desks" class="linkbtn">← Desks</a></p>
   <div class="page-head"><div class="kicker">Geography</div><h2>World Map</h2>
   <p class="lede">Tap a region for its live news and markets, then get a briefing on what it means for ${esc(profile.company)}.</p></div>
+  <div class="front-grid"><div class="front-main">
   <div class="map" id="map" aria-hidden="true"></div>
   <div class="chips" role="group" aria-label="Regions">${REGIONS.map(r => `<button class="chip region" data-act="region" data-id="${r.id}" aria-pressed="${region === r.id}" style="--rc:${REGION_COLORS[r.id]}">${esc(r.name)}</button>`).join("")}</div>
-  <div id="regionBox"></div>${foot()}`;
+  <div id="regionBox"></div>${foot()}</div>
+  <aside class="front-side" aria-label="Currencies"><div class="sc"><h3>Currencies in rupees</h3><div id="fxBox">${skeleton(6)}</div><p class="meta" id="fxT"></p></div></aside></div>`;
 };
 
 let geo = null;
@@ -1135,6 +1153,20 @@ async function drawMap() {
   } catch { box.remove(); }
 }
 
+// What one unit of each major currency costs in rupees, and today's move.
+const FX = [["USDINR=X", "🇺🇸", "United States", "US dollar"], ["EURINR=X", "🇪🇺", "Germany, France, euro area", "Euro"], ["GBPINR=X", "🇬🇧", "United Kingdom", "Pound"],
+  ["JPYINR=X", "🇯🇵", "Japan", "Yen"], ["CNYINR=X", "🇨🇳", "China", "Yuan"], ["SGDINR=X", "🇸🇬", "Singapore", "Singapore dollar"], ["AEDINR=X", "🇦🇪", "UAE", "Dirham"],
+  ["SARINR=X", "🇸🇦", "Saudi Arabia", "Riyal"], ["AUDINR=X", "🇦🇺", "Australia", "Australian dollar"], ["CHFINR=X", "🇨🇭", "Switzerland", "Swiss franc"], ["CADINR=X", "🇨🇦", "Canada", "Canadian dollar"], ["KRWINR=X", "🇰🇷", "South Korea", "Won"]];
+async function fillFx(force) {
+  const box = $("fxBox"); if (!box) return;
+  const qs = await fetchQuotes(FX.map(x => x[0]), force).catch(() => []);
+  if (!$("fxBox")) return;
+  // A rupee that buys less of a currency (its price up) means that currency got stronger against the rupee.
+  box.innerHTML = FX.map(([s, f, c, n]) => { const q = qs.find(x => x.symbol === s); if (!q || q.price == null) return "";
+    const up = (q.pct || 0) >= 0, per100 = q.price < 1;
+    return `<button class="fx" data-act="stock" data-s="${esc(s)}" data-n="${esc(n)} in rupees"><span class="fx-f" aria-hidden="true">${f}</span><span class="fx-n"><b>${esc(c)}</b><small>${per100 ? "100 " : "1 "}${esc(n)}</small></span><b class="num">₹${fmt(per100 ? q.price * 100 : q.price)}</b><em class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(q.pct || 0))}%</em></button>`; }).join("") || `<p class="meta">Currency prices unavailable right now.</p>`;
+  const t = $("fxT"); if (t) t.textContent = "▲ means that currency got stronger against the rupee today. Tap one for its chart.";
+}
 async function fillRegion(force) {
   const box = $("regionBox"); if (!box) return;
   const r = REGIONS.find(x => x.id === region);
@@ -1459,7 +1491,7 @@ function editForm(setupMode) {
   const p = profile || normalise({});
   return `<form id="editForm" novalidate>${FIELDS.map(([k, label, type]) => `
     <label class="f" for="f_${k}">${esc(label)}</label>
-    ${type === "watch" ? `<textarea class="in" id="f_${k}" name="${k}" style="min-height:140px" autocomplete="off">${esc(W.watchText(p[k]))}</textarea>` : `<input class="in" id="f_${k}" name="${k}" value="${esc(type === "list" ? (p[k] || []).join(", ") : p[k] || "")}" autocomplete="off">`}
+    ${type === "watch" ? `<div class="wchips">${(p[k] || []).map(c => `<span class="wchip">${c.site ? logo(c.site, 16) : ""}${esc(W.names(c)[0])}</span>`).join("") || `<span class="meta">None yet</span>`}</div><button type="button" class="btn small ghost" data-act="watchedit" style="margin-top:8px">Add or remove rivals</button><textarea class="in" id="f_${k}" name="${k}" hidden>${esc(W.watchText(p[k]))}</textarea>` : `<input class="in" id="f_${k}" name="${k}" value="${esc(type === "list" ? (p[k] || []).join(", ") : p[k] || "")}" autocomplete="off">`}
     ${type === "list" ? `<div class="hint">Separate with commas.</div>` : ""}`).join("")}
     <div class="err" id="editErr" role="alert"></div>
     <button class="btn block" style="margin-top:16px" type="submit">${setupMode ? "Save and open my Dossier" : "Save changes"}</button></form>`;
@@ -1473,7 +1505,7 @@ PAGES.manual = () => `
 
 
 // ---------- competitor watch ----------
-let watchDays = 30, watchView = "topic", watchData = null, watchMoves = [];
+let watchDays = 30, watchView = "profiles", watchData = null, watchMoves = [], coData = null;
 const WATCH_TTL = 15 * 60 * 1000;
 
 PAGES.watch = () => {
@@ -1484,9 +1516,8 @@ PAGES.watch = () => {
   <p class="lede">${list.length ? `${list.length} rivals, searched live from verified sources: deals, leadership, launches, AI and technology, results and share moves.` : "Pick up to 20 rivals and Dossier tracks everything they do."}</p></div>
   ${list.length ? `
   <div class="btnrow"><button class="btn" data-act="watchai">Brief me on my rivals</button><button class="btn ghost" data-act="watchedit">Edit list</button></div>
-  <div class="seg" role="group" aria-label="Period" style="margin-top:16px">${[[7, "Last 7 days"], [30, "Last 30 days"]].map(([d, l]) => `<button data-act="watchdays" data-d="${d}" aria-pressed="${watchDays === d}">${l}</button>`).join("")}</div>
-  <div id="watchMoves"></div>
-  <div class="seg" role="group" aria-label="Group by" style="margin-top:22px">${[["topic", "By topic"], ["company", "By company"]].map(([v, l]) => `<button data-act="watchview" data-v="${v}" aria-pressed="${watchView === v}">${l}</button>`).join("")}</div>
+  <div class="seg" role="group" aria-label="View" style="margin-top:18px">${[["profiles", "Who they are"], ["topic", "News by topic"], ["company", "News by company"]].map(([v, l]) => `<button data-act="watchview" data-v="${v}" aria-pressed="${watchView === v}">${l}</button>`).join("")}</div>
+  ${watchView === "profiles" ? "" : `<div class="seg" role="group" aria-label="Period" style="margin-top:10px">${[[7, "Last 7 days"], [30, "Last 30 days"]].map(([d, l]) => `<button data-act="watchdays" data-d="${d}" aria-pressed="${watchDays === d}">${l}</button>`).join("")}</div>`}
   <div id="watchBox">${skeleton(10)}</div>` : `
   <div class="btnrow"><button class="btn" data-act="watchaifill">Ask my AI to list my rivals</button><button class="btn ghost" data-act="watchedit">Type them in</button></div>
   <p class="meta" style="margin-top:12px">Your AI replies with one line per rival. Copy its reply, tap <b>Type them in</b> and paste.</p>`}
@@ -1540,7 +1571,7 @@ async function fetchWatch(force) {
 
 async function fillWatch(force) {
   if (!$("watchBox")) return;
-  fillWatchMoves(force);
+  if (!coData) coData = await getJSON("/data/companies.json").catch(() => ({ companies: [] }));
   try { watchData = await fetchWatch(force); } catch { watchData = { items: [], failed: [] }; }
   renderWatch();
 }
@@ -1553,7 +1584,8 @@ function renderWatch() {
     ${its.length ? `<ul class="stories">${its.map((it, k) => storyLi(it, watchView === "topic", k >= 3, isWide() && k === 0)).join("")}</ul>${its.length > 3 ? `<button class="linkbtn" data-act="more">Show ${its.length - 3} more</button>` : ""}` : `<p class="empty">${empty}</p>`}`;
   let html;
   const ranked = arr => [...arr].sort((a, b) => (b.time || 0) - (a.time || 0));
-  if (watchView === "topic") {
+  if (watchView === "profiles") html = profilesHtml(list, items);
+  else if (watchView === "topic") {
     const top = [...items].sort((a, b) => b.score - a.score || (b.time || 0) - (a.time || 0)).slice(0, 5).sort((a, b) => (b.time || 0) - (a.time || 0));
     const topKeys = new Set(top.map(i => i.link));
     html = top.length ? `<div class="section-title"><h3>Top for you</h3><span class="meta">most relevant to ${esc(profile.company)}</span></div><ul class="stories">${top.map(it => storyLi(it, true)).join("")}</ul>` : `<p class="empty">No verified news about your rivals in this period.</p>`;
@@ -1608,14 +1640,81 @@ async function fillWatchMoves(force) {
     <p class="note">Daily closes from Yahoo Finance; may be delayed. Private rivals have no share price.</p>`;
 }
 
+// Rivals are added by searching: type a name, pick it, and its website and ticker fill in. Pasting a list still works.
+let editList = [];
+// Who each rival is: leaders, India presence, labs, customers, and its latest story.
+function coProfile(c) {
+  const all = (coData && coData.companies) || [], site = String(c.site || "").toLowerCase(), k = String(W.names(c)[0] || c.name || "").toLowerCase();
+  return all.find(x => site && x.site === site) || all.find(x => x.name.toLowerCase() === k || k.startsWith(x.name.toLowerCase().split(" ")[0] + " ") || x.name.toLowerCase().startsWith(k));
+}
+function profileCard(c, latest, own, ci) {
+  const pr = coProfile(c), name = pr ? pr.name : W.names(c)[0], site = c.site || (pr && pr.site) || "";
+  const ppl = pr ? [pr.ceo && `<b>${esc(pr.ceo.name)}</b> <span>${esc(pr.ceo.title)}</span>`, ...(pr.leaders || []).map(l => `<b>${esc(l.name)}</b> <span>${esc(l.title)}</span>`)].filter(Boolean) : [];
+  const ind = pr && pr.india;
+  const news = latest ? `<div class="pc-news"><span class="kicker">Latest</span><a href="${esc(safeUrl(latest.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(latest.title)))}</a><span class="meta">${esc(latest.source)} · ${esc(timeAgo(latest.time))}</span></div>` : `<div class="pc-news"><span class="kicker">Latest</span><span class="meta">No coverage from verified sources in the last 90 days.</span></div>`;
+  return `<article class="pcard${own ? " own" : ""}">
+    <header>${site ? logo(site, 36) : `<span class="logo-ph big">${esc(name[0])}</span>`}<div><h3>${esc(name)}${own ? ` <span class="tag">You</span>` : ""}</h3><p class="meta">${esc([pr && pr.hq, c.ticker, site].filter(Boolean).join(" · "))}</p></div></header>
+    ${pr ? `<p class="pc-what">${esc(pr.what)}</p>${pr.scale ? `<p class="pc-scale">${boldFacts(esc(pr.scale))}</p>` : ""}
+    <dl class="pc-dl">
+      ${ppl.length ? `<div><dt>Leaders</dt><dd><ul class="pc-ppl">${ppl.map(x => `<li>${x}</li>`).join("")}</ul></dd></div>` : ""}
+      <div class="pc-in"><dt>In India</dt><dd>${ind && ind.head ? `<p><b>${esc(ind.head.name)}</b> <span>${esc(ind.head.title)}</span></p>` : ""}${ind && ind.sites && ind.sites.length ? `<ul>${ind.sites.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="meta">No India operations found.</p>`}${ind && ind.note ? `<p class="meta">${esc(ind.note)}</p>` : ""}</dd></div>
+      <div><dt>Labs</dt><dd>${esc(pr.labs)}</dd></div>
+      <div><dt>Customers</dt><dd>${esc(pr.customers)}</dd></div>
+    </dl>` : `<p class="meta">No profile on file yet.</p>`}
+    ${own ? "" : news}
+    <footer>${pr ? `<details><summary>Sources</summary>${pr.sources.map(u => { let h = u; try { h = new URL(u).hostname.replace(/^www\./, ""); } catch {} return `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(h)}</a>`; }).join(" · ")}</details>` : ""}${ci != null ? `<button class="linkbtn" data-act="watchone" data-ci="${ci}">What are they up to?</button>` : ""}</footer>
+  </article>`;
+}
+function profilesHtml(list, items) {
+  const newest = ci => ranked1(items.filter(i => i.ci === ci))[0];
+  const me = { name: profile.company, site: siteFor(profile.company) || "", ticker: profile.company_ticker || "" };
+  const cards = list.map((c, ci) => ({ c, ci, t: (newest(ci) || {}).time || 0 }));
+  return `<p class="meta" style="margin-top:14px">Leaders, India presence, labs and customers from each company's own site and filings, checked ${esc(coData && coData.updated ? new Date(coData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "")}. Rivals with the newest news come first.</p>
+    <div class="pgrid">${profileCard(me, null, true)}${cards.sort((a, b) => b.t - a.t).map(x => profileCard(x.c, newest(x.ci), false, x.ci)).join("")}</div>`;
+}
+const ranked1 = arr => [...arr].sort((a, b) => (b.time || 0) - (a.time || 0));
 function watchEditSheet(text) {
+  editList = W.parseWatch(text);
   openSheet(`<h3 id="sheetTitle">Your rivals</h3>
-    <p class="sub">One per line, up to 20: <b>Name | website | ticker</b>. Website and ticker are optional. Paste your AI's list straight in.</p>
-    <textarea class="in" id="watchText" style="min-height:220px;width:100%" placeholder="Eurofins | eurofins.com | ERF.PA&#10;Tentamus | tentamus.com |">${esc(text)}</textarea>
+    <p class="sub">Search for a company and tap it to add. Up to ${W.WATCH_MAX}.</p>
+    <div class="cpick"><input class="in" id="coSearch" placeholder="Type a company name, e.g. Eurofins" autocomplete="off" aria-label="Search companies"><ul class="cpick-r" id="coResults" role="listbox"></ul></div>
+    <ul class="erows" id="editRows"></ul>
+    <details class="paste"><summary>Paste a list instead</summary>
+      <p class="meta">One per line: <b>Name | website | ticker</b>. Website and ticker are optional.</p>
+      <textarea class="in" id="watchText" style="min-height:160px;width:100%">${esc(text)}</textarea></details>
     <label class="f" for="ownTicker">Your company's ticker (optional, for comparison)</label>
     <input class="in" id="ownTicker" value="${esc(profile.company_ticker || "")}" placeholder="e.g. ALQ.AX" autocomplete="off">
     <div class="err" id="watchErr" role="alert"></div>
     <div class="btnrow" style="margin-top:12px"><button class="btn" data-sact="watchsave">Save list</button><button class="btn ghost" data-sact="watchaifill">Ask my AI for the list</button></div>`);
+  drawEditRows();
+  const inp = $("coSearch"); let t = null, seq = 0;
+  inp.addEventListener("input", () => {
+    clearTimeout(t); const q = inp.value.trim(), box = $("coResults");
+    if (q.length < 2) { box.innerHTML = ""; return; }
+    t = setTimeout(async () => {
+      const my = ++seq; box.innerHTML = `<li class="meta">Searching…</li>`;
+      const d = await getJSON(`/api/search?q=${encodeURIComponent(q)}`).catch(() => ({ results: [] }));
+      if (my !== seq) return;
+      const rs = d.results || [];
+      box.innerHTML = rs.length ? rs.map((r, i) => `<li><button type="button" data-pick="${i}">${r.site ? logo(r.site, 22) : ""}<span><b>${esc(r.name)}</b><small>${esc([r.symbol && `${r.symbol}${r.exchange ? ` · ${r.exchange}` : ""}`, r.site, !r.symbol && "Private"].filter(Boolean).join(" · "))}</small></span></button></li>`).join("")
+        + `<li><button type="button" data-pick="typed"><span><b>Add "${esc(q)}" as typed</b><small>Not in the list? Add it by name</small></span></button></li>`
+        : `<li><button type="button" data-pick="typed"><span><b>Add "${esc(q)}"</b><small>No match found; add it by name</small></span></button></li>`;
+      box.onclick = e => {
+        const b = e.target.closest("[data-pick]"); if (!b) return;
+        const r = b.dataset.pick === "typed" ? { name: q, site: "", symbol: "" } : rs[+b.dataset.pick];
+        if (editList.length >= W.WATCH_MAX) { $("watchErr").textContent = `That's ${W.WATCH_MAX} already. Remove one first.`; return; }
+        if (!editList.some(c => c.name.toLowerCase() === r.name.toLowerCase())) editList.push({ name: r.name.slice(0, 80), site: r.site || "", ticker: r.symbol || "" });
+        inp.value = ""; box.innerHTML = ""; drawEditRows(); inp.focus();
+      };
+    }, 250);
+  });
+  $("watchText").addEventListener("input", () => { editList = W.parseWatch($("watchText").value); drawEditRows(false); });
+}
+function drawEditRows(sync = true) {
+  const box = $("editRows"); if (!box) return;
+  box.innerHTML = editList.length ? editList.map((c, i) => `<li>${c.site ? logo(c.site, 24) : `<span class="logo-ph">${esc(c.name[0] || "?")}</span>`}<div><b>${esc(c.name)}</b><small>${esc([c.ticker, c.site].filter(Boolean).join(" · ") || "Private company")}</small></div><button type="button" class="x" data-rm="${i}" aria-label="Remove ${esc(c.name)}">×</button></li>`).join("") : `<li class="meta">No rivals yet. Search above to add them.</li>`;
+  box.onclick = e => { const b = e.target.closest("[data-rm]"); if (!b) return; editList.splice(+b.dataset.rm, 1); drawEditRows(); };
+  if (sync && $("watchText")) $("watchText").value = W.watchText(editList);
 }
 
 function saveWatch(list, own) {
@@ -1673,7 +1772,7 @@ function go() {
   if (r.startsWith("desk-")) fillDesk(r.slice(5));
   if (r === "earnings") fillEarnings();
   if (r === "rates") fillRates();
-  if (r === "world") { drawMap(); fillRegion(); }
+  if (r === "world") { drawMap(); fillRegion(); fillFx(); }
   if (r === "watch") fillWatch();
   if (r === "deals") fillDeals();
   if (r === "expansion") fillExpansion();
@@ -1736,7 +1835,7 @@ view.addEventListener("click", e => {
   }
   else if (a === "watchone") { const c = watchList()[+b.dataset.ci]; if (c) launch(P.rivalBrief(profile, `${W.names(c).join(" / ")}${c.site ? ` (${c.site})` : ""}`, watchDays), `What ${W.names(c)[0]} has been up to`); }
   else if (a === "watchdays") { watchDays = +b.dataset.d; go(); }
-  else if (a === "watchview") { watchView = b.dataset.v; view.querySelectorAll("[data-act=watchview]").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === watchView)); renderWatch(); }
+  else if (a === "watchview") { watchView = b.dataset.v; const y = scrollY; go(); scrollTo(0, y); }
   else if (a === "watchedit") watchEditSheet(W.watchText(profile.watch));
   else if (a === "watchaifill") launch(P.watchList(profile), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list.");
   else if (a === "watchshare") { copyText(W.importLink(location.origin, profile.watch, profile.company_ticker)); toast("Link copied. Anyone who opens it gets this rivals list.", 4200); }

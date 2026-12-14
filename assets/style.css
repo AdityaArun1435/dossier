@@ -619,7 +619,7 @@ details.track[open] summary::after{content:"Hide"}
   .mk-tiles .mkt svg{grid-row:auto;grid-column:1/-1;width:100%;height:30px}
   .mk-tiles .mkt b{font-size:16.5px}
   .mk-tiles .mkt.priv{grid-template-columns:1fr}
-  .page-earnings #finBox{display:grid;grid-template-columns:1fr 1fr;column-gap:36px;align-items:start}
+  .page-earnings #finBox{display:block}
   .page-earnings #finBox>.empty,.page-earnings #finBox>.fin-priv{grid-column:1/-1}
 }
 .story .sb:has(.thumb) h4{padding-right:0}
@@ -653,3 +653,83 @@ details.track[open] summary::after{content:"Hide"}
 .refbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .refbtn:hover{border-color:var(--ink)}
 .story h4 strong,.lead h2 strong{font-weight:700}
+
+/* Rival profiles */
+.pgrid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:14px}
+@media (min-width:1100px){.pgrid{grid-template-columns:1fr 1fr}}
+.pcard{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:18px 18px 12px;display:flex;flex-direction:column;gap:10px}
+.pcard.own{border-color:var(--accent)}
+.pcard header{display:flex;gap:12px;align-items:center}
+.pcard header h3{margin:0;font:600 20px/1.2 Newsreader,Georgia,serif}
+.pcard header .meta{margin:2px 0 0}
+.pc-what{margin:0;font-size:15px;line-height:1.45;color:var(--ink2)}
+.pc-scale{margin:0;font-size:13px;color:var(--ink2)}
+.pc-dl{margin:0;display:grid;gap:8px}
+.pc-dl>div{display:grid;grid-template-columns:92px 1fr;gap:10px;border-top:1px solid var(--rule);padding-top:8px}
+.pc-dl dt{font:600 11px/1.6 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.pc-dl dd{margin:0;font-size:14px;line-height:1.45}
+.pc-dl dd p{margin:0 0 4px}
+.pc-dl ul{margin:0;padding-left:16px}
+.pc-dl .pc-ppl{list-style:none;padding:0}
+.pc-dl .pc-ppl li,.pc-dl dd p{margin-bottom:2px}
+.pc-dl dd span{color:var(--mute);font-size:13px}
+.pc-in dd{background:var(--accent2);border-radius:8px;padding:6px 10px}
+.pc-news{border-top:1px solid var(--rule);padding-top:10px;display:flex;flex-direction:column;gap:3px}
+.pc-news a{font:500 16px/1.35 Newsreader,Georgia,serif;color:var(--ink);text-decoration:none}
+.pc-news a:hover{text-decoration:underline}
+.pcard footer{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
+.pcard footer details summary{cursor:pointer}
+.pcard footer a{color:var(--mute)}
+.logo-ph{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:var(--paper2);font:600 12px Inter,sans-serif;color:var(--ink2)}
+.logo-ph.big{width:36px;height:36px;font-size:16px}
+/* Rival picker */
+.cpick{position:relative;margin-top:8px}
+.cpick-r{list-style:none;margin:4px 0 0;padding:0;border-radius:10px;overflow:hidden}
+.cpick-r:not(:empty){border:1px solid var(--rule);background:var(--card)}
+.cpick-r li>button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:9px 12px;background:none;border:0;border-bottom:1px solid var(--rule);cursor:pointer;color:var(--ink)}
+.cpick-r li>button:hover{background:var(--paper2)}
+.cpick-r small,.erows small{display:block;color:var(--mute);font-size:12px}
+.cpick-r li.meta{padding:9px 12px}
+.erows{list-style:none;margin:12px 0;padding:0;max-height:300px;overflow:auto}
+.erows li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule)}
+.erows li>div{flex:1;min-width:0}
+.erows .x{border:0;background:none;font-size:20px;color:var(--mute);cursor:pointer;padding:0 6px}
+.paste summary{cursor:pointer;font-size:13px;color:var(--ink2);margin:6px 0}
+.wchips{display:flex;flex-wrap:wrap;gap:6px}
+.wchip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--rule);border-radius:99px;font-size:13px;background:var(--card)}
+
+/* Comparison tables: financials and rates */
+.fin-sum{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:14px 18px;margin:14px 0}
+.fin-sum h3{margin:0 0 6px;font:600 19px/1.2 Newsreader,Georgia,serif}
+.fin-sum ul{margin:0 0 6px;padding-left:18px;line-height:1.6}
+.ftable-wrap{overflow-x:auto;margin-top:12px;-webkit-overflow-scrolling:touch}
+.ftable{width:100%;border-collapse:collapse;font-size:14px;min-width:620px}
+.ftable th{text-align:left;font:600 11px/1.4 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);padding:8px 10px;border-bottom:2px solid var(--ink)}
+.ftable th button{all:unset;cursor:pointer}
+.ftable th button[aria-pressed=true]{color:var(--ink)}
+.ftable td{padding:10px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.ftable td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ftable td.big{font:600 18px Inter,system-ui,sans-serif}
+.ftable tr.me td{background:var(--accent2)}
+.ftable tr.me td:first-child{box-shadow:inset 3px 0 var(--accent)}
+.fco{display:inline-flex;align-items:center;gap:8px}
+.fbar{display:inline-block;width:70px;height:6px;background:var(--paper2);border-radius:3px;margin-right:8px;vertical-align:middle;overflow:hidden}
+.fbar i{display:block;height:100%;background:var(--ink2);border-radius:3px}
+.fbar i.neg{background:var(--down)}
+.rtable tr:not(.rsub) td{border-bottom:0;padding-bottom:4px}
+.rtable .rsub td{padding-top:0;font-size:13.5px;color:var(--ink2)}
+.rtable .rsub p{margin:0 0 4px}
+.rnext{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:14px 18px;margin:14px 0}
+.rnext h3{margin:0 0 8px;font:600 19px/1.2 Newsreader,Georgia,serif}
+.rnext ol{list-style:none;margin:0;padding:0}
+.rnext li{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:6px 0;border-top:1px solid var(--rule)}
+.rnext li:first-child{border-top:0}
+.rnext b{color:var(--accent)}
+/* Currencies */
+.fx{display:grid;grid-template-columns:26px 1fr auto auto;gap:8px;align-items:center;width:100%;padding:8px 0;border:0;border-bottom:1px solid var(--rule);background:none;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.fx-f{font-size:20px}
+.fx-n b{display:block;font-size:13.5px;font-weight:500}
+.fx-n small{color:var(--mute);font-size:12px}
+.fx .num{font-variant-numeric:tabular-nums;font-size:14px}
+.fx em{font-style:normal;font-size:12.5px;min-width:56px;text-align:right}
+.fx em.up{color:var(--up)} .fx em.down{color:var(--down)}

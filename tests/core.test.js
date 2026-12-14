@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
 import assert from "node:assert/strict";
 import { parseRss, googleNewsUrl, cleanQuery, decode } from "../lib/rss.js";
 import { shape, shapeHistory } from "../api/quotes.js";
@@ -371,4 +372,15 @@ test("rss: picks by relevance, drops junk and clickbait, marks cut-off titles", 
   assert.equal(tidyTitle("Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his meeti"), "Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his…");
   assert.equal(tidyTitle("Video | Envoy on oil sanctions"), "Envoy on oil sanctions");
   assert.equal(tidyTitle("US defers new tariffs By Reuters"), "US defers new tariffs");
+});
+
+test("search: listed companies get their website, private ones come through", async () => {
+  const { merge } = await import("../api/search.js");
+  const r = merge({ quotes: [{ quoteType: "EQUITY", symbol: "ITRK.L", longname: "Intertek Group plc", exchDisp: "London" }, { quoteType: "EQUITY", symbol: "IKTSF", longname: "Intertek Group plc" }, { quoteType: "MUTUALFUND", symbol: "X" }] },
+    [{ name: "Intertek", domain: "intertek.com" }, { name: "Tentamus", domain: "tentamus.com" }]);
+  assert.deepEqual(r, [{ name: "Intertek Group plc", symbol: "ITRK.L", exchange: "London", site: "intertek.com" }, { name: "Tentamus", symbol: "", exchange: "", site: "tentamus.com" }]);
+});
+test("companies file: every profile has a source and valid JSON", () => {
+  const d = JSON.parse(require("fs").readFileSync("data/companies.json", "utf8"));
+  assert.ok(d.companies.length >= 20 && d.companies.every(c => c.site && c.sources && c.sources.length));
 });

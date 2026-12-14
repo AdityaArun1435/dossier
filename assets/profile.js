@@ -20,7 +20,7 @@ export const FIELDS = [
   ["regions", "Markets / regions you operate in", "list"],
   ["name_clashes", "Other things these company names mean, to keep out of your news (e.g. ALS: motor neurone disease)", "list"],
   ["company_ticker", "Your company's stock ticker (Yahoo format, e.g. ALQ.AX)", "text"],
-  ["watch", "Competitor Watch: up to 20 rivals, one per line as Name | website | ticker", "watch"],
+  ["watch", "Your rivals (up to 20)", "watch"],
   ["stock_tickers", "Stock tickers (Yahoo format, e.g. TCS.NS)", "list"],
   ["focus", "Topics you care about", "list"],
   ["lens", "How you think about the business (one line)", "text"]
