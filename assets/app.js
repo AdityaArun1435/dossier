@@ -601,8 +601,7 @@ function renderSide(tab) {
   $("sideLinks").innerHTML = [["#front", "front", "Front"], ["#markets", "markets", "Markets"], ["#prep", "prep", "Prep"], ["#ask", "ask", "Ask"]].map(x => a(x[0], x[1], x[2], true)).join("")
     + `<a href="#desks" class="side-h"${route === "desks" ? ' aria-current="page"' : ""}>Desks</a><i class="side-sep"></i>` + desks.map(x => a(...x)).join("")
     + `<div class="side-h">Tools</div><i class="side-sep"></i>` + tools.map(x => a(...x)).join("");
-  $("sideFoot").innerHTML = (team ? `<button data-side="profile" title="${esc(team.name)}">${svgI(SI.people)}<span>${esc(team.name)} · ${(team.members || []).length}</span></button>`
-    : `<button data-side="lens" title="${esc(`Ranked for ${role(profile.lensRole).name}`)}">${svgI(SI.lens)}<span>Ranked for ${esc(role(profile.lensRole).name)}</span></button>`) + `
+  $("sideFoot").innerHTML = (team ? `<button data-side="profile" title="${esc(team.name)}">${svgI(SI.people)}<span>${esc(team.name)} · ${(team.members || []).length}</span></button>` : "") + `
     <button data-side="theme" title="Light or dark">${$("themeBtn").innerHTML}<span>Light or dark</span></button>
     <button data-side="profile" title="Your profile"${route === "profile" ? ' aria-current="page"' : ""}><b class="side-av">${esc(initials(profile))}</b><span>${esc(profile.name || "Your profile")}</span></button>`;
   $("sideDate").textContent = P.today();
@@ -761,7 +760,7 @@ const TOOLS = [
   ["world", "Geography", "World Map", "Tap a region for its news, markets and a briefing."],
   ["deals", "M&A", "Deals & Valuations", "This week's biggest acquisitions and funding rounds, by size."],
   ["expansion", "Expansion", "Expansions & GCCs", "New GCCs, offices, plants and data centres, and where they're going."],
-  ["reports", "Reports", "Board, CFO, Expansion, M&A, Talent", "Ready-made reports from today's data, with charts."]
+  ["reports", "Reports", "Board, Finance, Expansion, M&A, Talent", "Ready-made reports from today's data, with charts."]
 ];
 
 function deskPage(id) {
@@ -1510,7 +1509,7 @@ async function fillCosts() {
 // ---------- reports ----------
 const REPORTS = {
   board: { name: "Board Report", who: "the board", blurb: "The week in one page: what moved, markets, rates, deals and your next moves." },
-  cfo: { name: "CFO Report", who: "the CFO", blurb: "Rates, currency, markets and the economy." },
+  cfo: { name: "Finance Report", who: "the finance team", blurb: "Rates, currency, markets and the economy." },
   expansion: { name: "Expansion Report", who: "the expansion committee", blurb: "Where companies are opening offices, plants and GCCs." },
   mna: { name: "M&A Report", who: "the corporate development team", blurb: "The biggest deals, leadership moves and what they signal." },
   talent: { name: "Talent Report", who: "the CHRO", blurb: "Layoffs, hiring, visas, pay rises and where talent is cheaper." }
@@ -1594,7 +1593,7 @@ async function fillReport() {
     }
     if (reportId !== id || !$("reportBox")) return;
     reportText = text.join("\n");
-    box.innerHTML = `<p class="meta">Prepared ${esc(P.today())} for the ${esc(role(profile.lensRole).full)}, ${esc(profile.company)}.</p>` + html;
+    box.innerHTML = `<p class="meta">Prepared ${esc(P.today())} for ${esc(profile.name || profile.role || "you")}, ${esc(profile.company)}.</p>` + html;
   } catch { box.innerHTML = `<p class="empty">Couldn't build this report right now. <button class="linkbtn" data-act="refresh">Try again</button></p>`; }
 }
 
@@ -1695,9 +1694,6 @@ PAGES.profile = () => `
   <div class="page-head"><div class="kicker">Profile</div><h2>${esc(profile.name)}${profile.sample ? `<span class="sample-flag">Sample</span>` : ""}</h2>
   <p class="lede">${esc(profile.role)}, ${esc(profile.company)} · ${esc(profile.city)}</p></div>
   ${teamCard()}
-  ${team ? "" : `<div class="section-title"><h3>Your lens</h3></div>
-  <p class="meta" style="margin-top:8px">Decides what comes first and how advice is framed. Guessed from your title; change it any time.</p>
-  <div class="pick" role="group" aria-label="Your lens" style="margin-top:10px">${ROLES.map(r => `<button data-act="picklens" data-id="${r.id}" aria-pressed="${profile.lensRole === r.id}" title="${esc(r.full)}">${esc(r.name)}</button>`).join("")}</div>`}
   <div class="section-title"><h3>Your AI app</h3></div>
   <div class="pick" role="group" aria-label="AI app" style="margin-top:12px">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div>
   <div class="section-title"><h3>Appearance</h3></div>
@@ -2006,9 +2002,8 @@ function go() {
   renderSide(tab);
   $("avatar").hidden = !profile;
   if (profile) $("avatar").textContent = initials(profile);
-  $("mastEdition").textContent = profile ? `${profile.city} edition ·` : "Private morning brief";
-  $("lensBtn").hidden = !profile || !!team;
-  if (profile) $("lensBtn").textContent = `Ranked for ${role(profile.lensRole).name}`;
+  $("mastEdition").textContent = profile ? `${profile.city} edition` : "Private morning brief";
+  $("lensBtn").hidden = true;
   document.title = r === "front" || r === "setup" ? "Dossier · Your private morning brief" : `Dossier · ${(view.querySelector("h2") || {}).textContent || ""}`;
   scrollTo(0, 0);
   applyMask();
@@ -2347,10 +2342,6 @@ $("sideFoot").addEventListener("click", e => {
 $("side").addEventListener("click", e => { const t = e.target.closest(".side-links a"); if (t && t.getAttribute("href") === location.hash) { e.preventDefault(); go(); } });
 // Crossing the laptop width redraws the page in its other layout.
 WIDE.addEventListener?.("change", () => { if (profile && route === "front") go(); });
-$("lensBtn").addEventListener("click", () => {
-  openSheet(`<h3 id="sheetTitle">Read Dossier as…</h3><p class="sub">Changes what comes first, which desks lead, and how your AI frames advice.</p>
-    <div class="lenses">${ROLES.map(r => `<button data-lens="${r.id}" aria-pressed="${profile.lensRole === r.id}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></button>`).join("")}</div>`);
-});
 addEventListener("hashchange", () => { closeSheet(); applyImport(); go(); });
 
 // ---------- install + offline shell ----------

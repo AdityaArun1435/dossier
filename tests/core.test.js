@@ -119,24 +119,15 @@ test("moves: headline filters keep real moves and drop noise", () => {
   assert.ok(!keep("lead", "OnePlus Pad Go 2r Launching in India on December 9"));
 });
 
-import { guessRole, frontMix, ROLES } from "../assets/roles.js";
+import { frontMix } from "../assets/roles.js";
 import { shapeFund } from "../api/fundamentals.js";
-test("roles: guess lens from LinkedIn titles", () => {
-  assert.equal(guessRole("Founder & CEO"), "ceo");
-  assert.equal(guessRole("Co-founder"), "founder");
-  assert.equal(guessRole("Chief Financial Officer"), "cfo");
-  assert.equal(guessRole("Managing Director"), "md");
-  assert.equal(guessRole("Chairman of the Board"), "chair");
-  assert.equal(guessRole("VP Sales, APAC"), "cro");
-  assert.equal(guessRole("Head of Marketing"), "cmo");
-  assert.equal(guessRole("CTO"), "cto");
-  assert.equal(guessRole("Something else"), "ceo");
-  assert.equal(ROLES.length, 9);
-  assert.deepEqual(frontMix("cfo")[0], ["economy", 3]);
-  assert.deepEqual(frontMix("md").map(x => x[0]), ["rivals", "economy", "industry", "people", "city", "tech"]);
-  assert.equal(normalise({ ...SAMPLE, lensRole: "cto" }).lensRole, "cto");
-  assert.equal(normalise({ ...SAMPLE, lensRole: "bogus", role: "CFO" }).lensRole, "cfo");
-  assert.ok(P.brief(normalise({ ...SAMPLE, role: "CFO" }), []).includes("Chief Financial Officer"));
+test("roles: one general view for everyone, framed by the person's own title", () => {
+  assert.equal(normalise({ ...SAMPLE, lensRole: "cto" }).lensRole, "team");
+  assert.equal(normalise({ ...SAMPLE, role: "CFO" }).lensRole, "team");
+  assert.deepEqual(frontMix("md"), frontMix("cfo"));
+  const brief = P.brief(normalise({ ...SAMPLE, role: "Managing Director" }), []);
+  assert.ok(brief.includes("the Managing Director of"));
+  assert.ok(!brief.includes("Chief Financial Officer"));
 });
 test("fundamentals: shape normalises Yahoo timeseries", () => {
   const j = { timeseries: { result: [

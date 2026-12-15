@@ -22,7 +22,7 @@ function header(p, d) {
   const r = role(p.lensRole);
   return `You are my private chief of staff. Today is ${today(d)}.
 About me: ${summary(p)}
-My lens: read everything as a ${r.full}. I care most about ${r.cares}.
+My lens: read everything as ${p.role ? `the ${p.role}` : `a ${r.full}`} of ${p.company}. I care most about ${r.cares}.
 
 ${RULES}`;
 }
@@ -170,7 +170,7 @@ PEOPLE: Name (Company), Name (Company), Name (Company)`;
 export function nextMoves(p, items, d) {
   return `${header(p, d)}
 
-Task: Based on what moved this week, give me my 5 next moves as ${role(p.lensRole).full} of ${p.company}.
+Task: Based on what moved this week, give me my 5 next moves as ${p.role || role(p.lensRole).full} of ${p.company}.
 Each move: one bold line saying what to do, then one line on the development that triggers it (with source and date), then who in my team should own it.
 Rank by impact and urgency. No generic advice: every move must tie to something that actually happened.${headlines(items, 14)}`;
 }

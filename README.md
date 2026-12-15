@@ -1,6 +1,6 @@
 # Dossier
 
-**A personal morning newspaper for CEOs, CFOs and MDs. It works with whichever AI you already use. No sign-up, no API keys, no server-side data.**
+**A personal morning newspaper for business leaders and their teams. It works with whichever AI you already use. No sign-up, no API keys, no server-side data.**
 
 Live: [dossier-eight-livid.vercel.app](https://dossier-eight-livid.vercel.app)
 
@@ -12,13 +12,13 @@ It started as a rebuild of a "CXO intelligence agent" that was shared in a Whats
 
 1. **Setup in two minutes.** Dossier gives you a prompt. You paste it into your own AI with your LinkedIn profile PDF. The AI replies with a short profile card covering role, company, competitors, clients, people to follow, regions and tickers. You paste the card back and you're done.
 2. **Live data on every open.** Headlines, quotes and fundamentals are fetched fresh by small serverless functions. Nothing is precomputed.
-3. **Your AI does the thinking.** Every "What it means for me", brief, report and question becomes a carefully built prompt. That prompt carries your profile, the lens for your role and today's verified headlines, and it opens in your AI app. You use your own account, so there are no keys or tokens to manage.
+3. **Your AI does the thinking.** Every "What it means for me", brief, report and question becomes a carefully built prompt. That prompt carries your profile, your job title and today's verified headlines, and it opens in your AI app. You use your own account, so there are no keys or tokens to manage.
 
 ## Features
 
 | Area | What you get |
 |---|---|
-| Front page | Stories ranked for your role (CEO, CFO, CTO, MD and more), a scrolling live market tape, and suggested next moves |
+| Front page | One general ranking for everyone: rivals, industry, economy, people and tech, a scrolling live market tape, and suggested next moves |
 | Desks | My Company & Rivals, Industry Moves & People, Industry, India, World, Tech & AI, and your city |
 | Markets | Indices, currencies and commodities with sparklines |
 | Company Financials | Quarterly revenue, EBITDA, margins and YoY growth for your company and listed rivals |
@@ -28,7 +28,7 @@ It started as a rebuild of a "CXO intelligence agent" that was shared in a Whats
 | Expansions & GCCs | New offices, plants, data centres and GCCs, counted by city |
 | Strategy Lab | Stress-test a P&L against currency, oil, rates, demand and wage moves |
 | Cost Map | Team cost index by country, office rents and pay rises by city |
-| Reports | Board, CFO, Expansion, M&A and Talent reports built from today's data |
+| Reports | Board, Finance, Expansion, M&A and Talent reports built from today's data |
 | Prep | A briefing before you meet a person or a company |
 | Ask | Any question. Business questions are answered for you, everything else is answered plainly |
 | Group Brief | A WhatsApp-ready brief to forward |
@@ -73,7 +73,7 @@ assets/
   desks.js          Search plans and relevance filters
   prompts.js        Prompt templates for every AI hand-off
   profile.js        Profile card, setup prompt, parsing
-  roles.js          Role lenses (CEO, CFO, CTO...) and front-page mix
+  roles.js          General front-page mix (role lenses retired)
   providers.js      ChatGPT, Claude, Gemini, Copilot, Perplexity hand-off
   lab.js            Strategy Lab model
 lib/
