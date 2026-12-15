@@ -38,8 +38,11 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good 
 const fmt = (n, d = 2) => n == null ? "–" : Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 let toastT;
-function toast(msg, ms = 3200) {
-  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+let toastFn = null;
+function toast(msg, ms = 3200, action) {
+  const t = $("toast"); t.textContent = msg; toastFn = action ? action.fn : null;
+  if (action) { const b = document.createElement("button"); b.type = "button"; b.className = "toast-act"; b.textContent = action.label; t.append(" ", b); }
+  t.classList.toggle("act", !!action); t.classList.add("on");
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms);
 }
 
@@ -276,13 +279,39 @@ const BEHIND = ["view", "mast", "side", "tabs"];
 function openSheet(html) {
   const s = $("sheet");
   if (s.hidden) sheetOpener = document.activeElement;
-  s.innerHTML = `<div class="grab" aria-hidden="true"></div>${html}`;
+  s.innerHTML = `<div class="grab" aria-hidden="true"></div><button type="button" class="sheet-x" data-close aria-label="Close">×</button>${html}`;
+  $("toast").classList.remove("on");
   s.hidden = false; $("sheetBack").hidden = false;
   // While the sheet is open, the page behind can't be reached with Tab or scrolled.
   BEHIND.forEach(id => { const el = $(id); if (el) el.inert = true; });
   document.documentElement.classList.add("sheet-open");
-  const f = s.querySelector("input, textarea, button"); if (f) f.focus();
+  // On phones, don't pop the keyboard open: focus the sheet itself instead of its first field.
+  const f = matchMedia("(pointer:fine)").matches ? s.querySelector("input, textarea, button:not(.sheet-x)") : null;
+  if (f) f.focus(); else { s.tabIndex = -1; s.focus({ preventScroll: true }); }
+  s.scrollTop = 0;
 }
+// Drag the sheet down by its top edge (or anywhere when it's scrolled to the top) to close it, like a native bottom sheet.
+(() => {
+  const s = $("sheet"); let y0 = null, dy = 0, drag = false;
+  s.addEventListener("touchstart", e => {
+    if (isWide() || e.touches.length !== 1 || s.scrollTop > 0) { y0 = null; return; }
+    if (e.target.closest("input, textarea, select, #stkWrap, svg")) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; drag = false;
+  }, { passive: true });
+  s.addEventListener("touchmove", e => {
+    if (y0 == null) return;
+    const d = e.touches[0].clientY - y0;
+    if (!drag && (d < 6 || s.scrollTop > 0)) { if (d < -6) y0 = null; return; }
+    drag = true; dy = Math.max(0, d); e.preventDefault();
+    s.style.transition = "none"; s.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (y0 == null) return; y0 = null; if (!drag) return; drag = false;
+    s.style.transition = ""; s.style.transform = "";
+    if (dy > 90) closeSheet(); dy = 0;
+  };
+  s.addEventListener("touchend", end); s.addEventListener("touchcancel", end);
+})();
 function closeSheet() {
   if ($("sheet").hidden) { pending = null; return; }
   $("sheet").hidden = true; $("sheetBack").hidden = true; pending = null;
@@ -292,7 +321,9 @@ function closeSheet() {
   sheetOpener = null;
 }
 $("sheetBack").addEventListener("click", closeSheet);
+$("toast").addEventListener("click", e => { if (e.target.closest(".toast-act") && toastFn) { const f = toastFn; toastFn = null; $("toast").classList.remove("on"); f(); } });
 $("sheet").addEventListener("click", e => {
+  if (e.target.closest("[data-close]")) { closeSheet(); return; }
   const lz = e.target.closest("[data-lens]");
   if (lz) { setProfile({ ...profile, lensRole: lz.dataset.lens }); closeSheet(); go(); toast(`Now ranked for the ${role(lz.dataset.lens).full}.`); return; }
   const sa = e.target.closest("[data-sact]");
@@ -1034,7 +1065,7 @@ function scrubStock() {
     const [a, b] = xy[i], p = pts[i];
     const sx = (a / W_) * r.width, sy = (b / H) * r.height;
     vx.setAttribute("x1", a); vx.setAttribute("x2", a); vx.setAttribute("visibility", "visible");
-    dot.hidden = false; dot.style.left = `${sx}px`; dot.style.top = `${svg.offsetTop + sy}px`;
+    dot.hidden = false; dot.style.left = `${sx}px`; dot.style.top = `${r.top - wrap.getBoundingClientRect().top + sy}px`;
     const pct = d.base ? (p[1] / d.base - 1) * 100 : 0;
     tip.hidden = false; tip.textContent = tstr(p[0], range);
     tip.style.left = `${Math.max(50, Math.min(r.width - 50, sx))}px`;
@@ -1815,7 +1846,7 @@ PAGES.watch = () => {
   <p class="lede">${list.length ? `${list.length} rivals, searched live from verified sources: deals, leadership, launches, AI and technology, results and share moves.` : "Pick up to 20 rivals and Dossier tracks everything they do."}</p></div>
   ${list.length ? `
   <div class="btnrow"><button class="btn" data-act="watchai">Brief me on my rivals</button><button class="btn ghost" data-act="watchedit">Edit list</button></div>
-  <div class="seg" role="group" aria-label="View" style="margin-top:18px">${[["profiles", "Who they are"], ["topic", "News by topic"], ["company", "News by company"]].map(([v, l]) => `<button data-act="watchview" data-v="${v}" aria-pressed="${watchView === v}">${l}</button>`).join("")}</div>
+  <div class="seg" role="group" aria-label="View" style="margin-top:18px">${[["profiles", "Profiles"], ["topic", "By topic"], ["company", "By company"]].map(([v, l]) => `<button data-act="watchview" data-v="${v}" aria-pressed="${watchView === v}">${l}</button>`).join("")}</div>
   ${watchView === "profiles" ? "" : `<div class="seg" role="group" aria-label="Period" style="margin-top:10px">${[[7, "Last 7 days"], [30, "Last 30 days"]].map(([d, l]) => `<button data-act="watchdays" data-d="${d}" aria-pressed="${watchDays === d}">${l}</button>`).join("")}</div>`}
   <div id="watchBox">${skeleton(10)}</div>` : `
   <div class="btnrow"><button class="btn" data-act="watchaifill">Ask my AI to list my rivals</button><button class="btn ghost" data-act="watchedit">Type them in</button></div>
@@ -1966,10 +1997,11 @@ function profileCard(c, latest, own, ci) {
     ${pr ? `<p class="pc-what">${esc(pr.what)}</p>${pr.scale ? `<p class="pc-scale">${boldFacts(esc(pr.scale))}</p>` : ""}
     <dl class="pc-dl">
       ${ppl.length ? `<div><dt>Leaders</dt><dd><ul class="pc-ppl">${ppl.map(x => `<li>${x}</li>`).join("")}</ul></dd></div>` : ""}
+    </dl><details class="pc-more"${isWide() ? " open" : ""}><summary>India, labs and customers</summary><dl class="pc-dl">
       <div class="pc-in"><dt>In India</dt><dd>${ind && ind.head ? `<p><b>${esc(ind.head.name)}</b> <span>${esc(ind.head.title)}</span></p>` : ""}${ind && ind.sites && ind.sites.length ? `<ul>${ind.sites.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="meta">No India operations found.</p>`}${ind && ind.note ? `<p class="meta">${esc(ind.note)}</p>` : ""}</dd></div>
       <div><dt>Labs</dt><dd>${esc(pr.labs)}</dd></div>
       <div><dt>Customers</dt><dd>${esc(pr.customers)}</dd></div>
-    </dl>` : `<p class="meta">No profile on file yet.</p>`}
+    </dl></details>` : `<p class="meta">No profile on file yet.</p>`}
     ${own ? "" : news}
     <footer>${pr ? `<details><summary>Sources</summary>${pr.sources.map(u => { let h = u; try { h = new URL(u).hostname.replace(/^www\./, ""); } catch {} return `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(h)}</a>`; }).join(" · ")}</details>` : ""}${ci != null ? `<button class="linkbtn" data-act="watchone" data-ci="${ci}">What are they up to?</button>` : ""}</footer>
   </article>`;
@@ -1988,7 +2020,7 @@ function watchEditSheet(text, intoForm = false) {
   editList = W.parseWatch(text);
   openSheet(`<h3 id="sheetTitle">Your rivals</h3>
     <p class="sub">Search for a company and tap it to add. Up to ${W.WATCH_MAX}.</p>
-    <div class="cpick"><input class="in" id="coSearch" placeholder="Type a company name, e.g. Eurofins" autocomplete="off" aria-label="Search companies"><ul class="cpick-r" id="coResults" role="listbox"></ul></div>
+    <div class="cpick"><input class="in" id="coSearch" placeholder="Search companies" autocomplete="off" aria-label="Search companies"><ul class="cpick-r" id="coResults" role="listbox"></ul></div>
     <ul class="erows" id="editRows"></ul>
     <details class="paste"><summary>Paste a list instead</summary>
       <p class="meta">One per line: <b>Name | website | ticker</b>. Website and ticker are optional.</p>
@@ -2060,7 +2092,24 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || Date.now() - shownAt < NEWS_TTL) return;
   if (route === "front" || route === "watch" || route === "rates" || route.startsWith("desk-")) { const y = scrollY; go(); requestAnimationFrame(() => scrollTo(0, y)); }
 });
-setInterval(() => { const t = $("refT"); if (t) t.textContent = `Updated ${timeAgo(shownAt)}`; }, 30000);
+const stampMast = () => { const m = $("mastEdition"); if (m && profile) m.textContent = route === "front" && $("refT") ? `${profile.city} edition · Updated ${timeAgo(shownAt)}` : `${profile.city} edition`; };
+setInterval(() => { const t = $("refT"); if (t) t.textContent = `Updated ${timeAgo(shownAt)}`; stampMast(); }, 30000);
+// Phones: Refresh lives in the masthead as an icon; it presses the page's own Refresh button.
+$("refBtnM").addEventListener("click", () => {
+  const b = $("refBtnM"); b.classList.add("spin"); setTimeout(() => b.classList.remove("spin"), 900);
+  const r = view.querySelector(".refbtn"); if (r) r.click(); else go();
+});
+// Going back returns you to where you were on that page; anything else starts at the top.
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+const SCROLLS = {}; let navIdx = 0;
+addEventListener("hashchange", e => { try { SCROLLS[new URL(e.oldURL).hash || "#front"] = scrollY; } catch {} }, true);
+function restoreScroll() {
+  const st = history.state || {}, back = st.i != null && st.i < navIdx;
+  if (st.i == null) { navIdx++; try { history.replaceState({ ...st, i: navIdx }, ""); } catch {} } else navIdx = st.i;
+  const y = back ? SCROLLS[location.hash || "#front"] || 0 : 0;
+  scrollTo(0, y);
+  if (y) { let n = 0; const t = setInterval(() => { if (document.documentElement.scrollHeight >= y + innerHeight || ++n > 25) { scrollTo(0, y); clearInterval(t); } }, 100); }
+}
 function go() {
   shownAt = Date.now();
   if (mTimer && !/^markets/.test((location.hash || "").slice(1))) { clearInterval(mTimer); mTimer = null; }
@@ -2073,7 +2122,7 @@ function go() {
   if (r.startsWith("desk-") && !DESKS.some(d => d.id === r.slice(5))) { history.replaceState(null, "", "#desks"); r = "desks"; }
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
-  const refresh = profile && !["setup", "manual", "profile"].includes(r) ? `<div class="refbar"><span class="meta" id="refT">Updated just now</span><button class="refbtn" data-act="refreshall" aria-label="Refresh news and prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh</button></div>` : "";
+  const refresh = profile && !["setup", "manual", "profile", "prep", "ask", "join", "copy", "reports"].includes(r) ? `<div class="refbar"><span class="meta" id="refT">Updated just now</span><button class="refbtn" data-act="refreshall" aria-label="Refresh news and prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh</button></div>` : "";
   view.innerHTML = `<div class="page page-${esc(r.startsWith("desk-") ? "desk" : r)}">${refresh}${html}</div>`;
   const tab = r.startsWith("desk-") || ["watch", "week", "group", "earnings", "rates", "world", "deals", "expansion", "lab", "costs", "reports"].includes(r) ? "desks" : r;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.tab === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -2082,9 +2131,11 @@ function go() {
   $("avatar").hidden = !profile;
   if (profile) $("avatar").textContent = initials(profile);
   $("mastEdition").textContent = profile ? `${profile.city} edition` : "Private morning brief";
+  $("refBtnM").hidden = !view.querySelector(".refbtn");
+  stampMast();
   $("lensBtn").hidden = true;
   document.title = r === "front" || r === "setup" ? "Dossier · Your private morning brief" : `Dossier · ${(view.querySelector("h2") || {}).textContent || ""}`;
-  scrollTo(0, 0);
+  restoreScroll();
   applyMask();
   if (profile && r !== "setup") logAct(`Opened ${(view.querySelector("h2") || {}).textContent || r}`);
   if (r === "join") fillJoin();
@@ -2291,7 +2342,7 @@ view.addEventListener("click", e => {
   else if (a === "reportcopy" && !reportText) toast("Still building the report…");
   else if (a === "reportai") launch(P.reportBrief(profile, REPORTS[reportId].name, reportText), REPORTS[reportId].name);
   else if (a === "reportcopy") { copyText(reportText); toast("Report copied as text."); logAct(`Copied ${REPORTS[reportId].name}`); }
-  else if (a === "hide") { hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} const li = b.closest("li"); if (li) li.remove(); if (route === "front") renderFront(); toast("Hidden. It won't show again on this phone."); }
+  else if (a === "hide") { hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} const li = b.closest("li"); if (li) li.remove(); if (route === "front") renderFront(); toast("Story hidden.", 5000, { label: "Undo", fn: () => { hiddenSet.delete(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} go(); } }); }
   else if (a === "cityf") { expCity = expCity === b.dataset.c ? "" : b.dataset.c; renderExpansion(); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
@@ -2421,6 +2472,11 @@ $("sideFoot").addEventListener("click", e => {
   if (b.dataset.side === "lens") $("lensBtn").click();
   else if (b.dataset.side === "theme") { $("themeBtn").click(); renderSide(); }
   else location.hash = "#profile";
+});
+$("tabs").addEventListener("click", e => {
+  const a = e.target.closest("a"); if (!a || a.getAttribute("href") !== location.hash) return;
+  e.preventDefault();
+  if (scrollY > 0) scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); else go();
 });
 $("side").addEventListener("click", e => { const t = e.target.closest(".side-links a"); if (t && t.getAttribute("href") === location.hash) { e.preventDefault(); go(); } });
 // Crossing the laptop width redraws the page in its other layout.

@@ -1,15 +1,25 @@
 {
+  "id": "/",
   "name": "Dossier",
   "short_name": "Dossier",
   "description": "Your private morning brief: company, rivals, industry, India and the world.",
   "start_url": "/#front",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "any",
+  "categories": ["news", "business"],
   "background_color": "#f5f1e8",
   "theme_color": "#f5f1e8",
   "icons": [
     { "src": "/api/icon?s=192", "sizes": "192x192", "type": "image/png" },
     { "src": "/api/icon?s=512", "sizes": "512x512", "type": "image/png" },
     { "src": "/api/icon?s=512&pad=mask", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Markets", "url": "/#markets" },
+    { "name": "Rivals", "url": "/#watch" },
+    { "name": "Prep for a meeting", "url": "/#prep" },
+    { "name": "Ask", "url": "/#ask" }
   ]
 }
