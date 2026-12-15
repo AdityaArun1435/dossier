@@ -646,7 +646,7 @@ details.track[open] summary::after{content:"Hide"}
 .srcs .logo{border-radius:4px}
 
 /* Refresh, on every page */
-.refbar{position:sticky;top:8px;z-index:5;display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:0 0 6px;pointer-events:none}
+.refbar{position:static;display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:0 0 6px;pointer-events:none}
 .refbar>*{pointer-events:auto}
 .refbar .meta{background:var(--paper);padding:2px 8px;border-radius:99px}
 .refbtn{display:inline-flex;align-items:center;gap:6px;font:500 13px/1 Inter,system-ui,sans-serif;padding:8px 14px;border-radius:99px;border:1px solid var(--rule);background:var(--paper);color:var(--ink);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.06)}
@@ -791,3 +791,65 @@ details.track[open] summary::after{content:"Hide"}
   .lead-txt{flex:1;min-width:0}
   .lead-pic{flex:0 0 46%;order:2}
 }
+
+/* Sidebar logo */
+.side-brand{display:inline-flex;align-items:center;gap:10px}
+.brand-ic{width:34px;height:34px;border-radius:9px;box-shadow:0 1px 2px rgba(0,0,0,.12);flex:0 0 auto}
+.side-min .side-brand .brand-ic{width:30px;height:30px}
+
+/* Pictures, with a logo tile when the story has no usable picture */
+.pic{position:relative;display:block;overflow:hidden;background:var(--paper2);border-radius:10px}
+.pic .pic-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:fadein .4s ease-out}
+.pic-fb{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;text-align:center;background:color-mix(in srgb,var(--dc,var(--accent)) 9%,var(--paper2));color:var(--ink2);font:600 12.5px/1.2 var(--sans)}
+.pic-fb img{width:48px;height:48px;border-radius:12px;background:#fff;padding:5px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.thumb .pic-fb img{width:30px;height:30px;padding:3px;border-radius:8px}
+.thumb .pic-fb b{display:none}
+.lead-img,.feat-img{display:block;width:100%;aspect-ratio:16/10;border-radius:12px}
+.story .thumb{display:block}
+
+/* Lead: headline and picture side by side, other coverage underneath across the full width */
+.lead{display:block}
+.lead-main{display:flex;flex-direction:column-reverse;gap:14px}
+.lead-more ul{display:grid;grid-template-columns:1fr;column-gap:28px}
+@media (min-width:1100px){
+  .lead{display:block;padding:24px 0 22px}
+  .lead-main{flex-direction:row;align-items:center;gap:28px}
+  .lead-main .lead-txt{flex:1;min-width:0}
+  .lead-main .lead-pic{flex:0 0 50%;order:2}
+  .lead h2{font-size:clamp(26px,2.3vw,34px)}
+  .lead-more ul{grid-template-columns:1fr 1fr}
+  .lead-more li:nth-last-child(2):nth-child(odd){border-bottom:0}
+}
+
+/* Rates Board: one card per bank */
+.rsoon{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 4px}
+.rsoon-h{font:700 11.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-right:4px}
+.rchip{display:inline-flex;align-items:baseline;gap:6px;padding:7px 12px;border:1px solid var(--rule);border-radius:99px;background:var(--card);font:500 13.5px var(--sans)}
+.rchip b{color:var(--ink)}
+.rchip small{color:var(--mute);font-size:12px}
+.rchip.hot{border-color:var(--down)}
+.rchip.hot small{color:var(--down);font-weight:600}
+.rgrid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
+@media (min-width:640px){.rgrid{grid-template-columns:1fr 1fr}}
+@media (min-width:1100px){.rgrid{grid-template-columns:repeat(3,1fr)}}
+.rcard{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;border-top:4px solid var(--rule2)}
+.rcard.r-up{border-top-color:var(--down)}
+.rcard.r-down{border-top-color:var(--up)}
+.rcard header{display:flex;align-items:center;gap:10px}
+.rcard header>div{flex:1;min-width:0}
+.rcard header b{display:block;font:700 17px var(--sans)}
+.rcard header small{display:block;color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rflag{font-size:26px;line-height:1}
+.rbig{font:700 34px/1 var(--sans);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.rbig small{display:block;font:500 12.5px var(--sans);color:var(--mute);margin-top:5px;letter-spacing:0}
+.rbar{height:5px;background:var(--paper2);border-radius:3px;overflow:hidden}
+.rbar i{display:block;height:100%;background:var(--ink2)}
+.rcard dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--rule);padding-top:10px}
+.rcard dt{font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.rcard dd{margin:2px 0 0;font-size:13.5px;line-height:1.35}
+.rstance{margin:0;font-size:13.5px;line-height:1.4}
+.rstance .meta{font:600 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;margin-right:4px}
+.rcard .latest{margin:0;border-top:1px solid var(--rule);padding-top:10px;font-size:14px;line-height:1.35}
+.rcard .latest a{font-family:var(--serif);font-size:15.5px;color:var(--ink);text-decoration:none}
+.rcard .latest a:hover{text-decoration:underline}
+.rsrc{font-size:12px;color:var(--mute);margin-top:auto}

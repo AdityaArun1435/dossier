@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v33:";
+const CACHE_V = "v34:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -389,14 +389,17 @@ let leadersP = null;
 const loadLeaders = () => leadersP = leadersP || getJSON("/data/leaders.json").then(d => (leaders = d)).catch(() => (leaders = { companies: {}, fields: [], sites: {} }));
 function leadHtml(it, related = []) {
   const i = reg(it), age = Date.now() - (it.time || 0), outlets = (it.more || []).length + 1;
+  const more = [...related.map(r => ({ t: W.cleanTitle(r.title), link: r.link, src: r.source, time: r.time })), ...(it.more || []).slice(0, Math.max(0, 4 - related.length)).map(m => ({ t: `Read it on ${m.source}`, link: m.link, src: "", time: m.time }))].slice(0, 4);
   return `<article class="lead" style="--dc:${DESK_TINT[it.secId] || "var(--accent)"}">
-    <div class="lead-txt">
-      <div class="lead-top"><span class="${age < 36e5 ? "live" : "ago"}">${esc(ageTxt(it.time).replace(/^(\d+) (min|hr)$/, (m, n, u) => `${n} ${u}${n === "1" ? "" : "s"}`).toUpperCase())} AGO</span><span class="kicker">${esc(it.secTitle || it.deskName || "Top story")}</span></div>
-      <h2><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h2>
-      <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)}${outlets > 1 ? ` · covered by ${outlets} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
-      ${related.length || (it.more || []).length ? `<div class="lead-more"><h4>More coverage</h4><ul>${related.map(r => `<li><a href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(r.title)))}</a><span class="meta">${esc(r.source)} · ${esc(timeAgo(r.time))}</span></li>`).join("")}${(it.more || []).slice(0, related.length ? 2 : 4).map(m => `<li><a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">Read it on ${esc(m.source)}</a><span class="meta">${esc(timeAgo(m.time))}</span></li>`).join("")}</ul></div>` : ""}
+    <div class="lead-main">
+      <div class="lead-txt">
+        <div class="lead-top"><span class="${age < 36e5 ? "live" : "ago"}">${esc(ageTxt(it.time).replace(/^(\d+) (min|hr)$/, (m, n, u) => `${n} ${u}${n === "1" ? "" : "s"}`).toUpperCase())} AGO</span><span class="kicker">${esc(it.secTitle || it.deskName || "Top story")}</span></div>
+        <h2><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h2>
+        <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)}${outlets > 1 ? ` · covered by ${outlets} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
+      </div>
+      <a class="lead-pic" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${pic(it, "lead-img")}</a>
     </div>
-    <a class="lead-pic" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${pic(it, "lead-img")}</a>
+    ${more.length ? `<div class="lead-more"><h4>More coverage</h4><ul>${more.map(m => `<li><a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">${m.src ? boldNames(esc(m.t)) : esc(m.t)}</a><span class="meta">${m.src ? `${esc(m.src)} · ` : ""}${esc(timeAgo(m.time))}</span></li>`).join("")}</ul></div>` : ""}
   </article>`;
 }
 // Other outlets that reported the same event.
@@ -508,7 +511,14 @@ PAGES.front = () => {
 const WIDE = matchMedia("(min-width: 1100px)");
 const isWide = () => WIDE.matches;
 // The story's own picture, found by /api/img. Removed quietly if there is none.
-const pic = (it, cls) => /^https:\/\//.test(it.link || "") ? `<img class="${cls}" src="/api/img?u=${encodeURIComponent(it.link)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth<300||this.naturalWidth/this.naturalHeight<1.25||this.naturalWidth/this.naturalHeight>2.6)this.remove()" onerror="this.remove()">` : "";
+// The story's own picture, found by /api/img. If there is none (or it's a logo or an odd shape), the company's
+// or publisher's logo is shown on a tinted tile instead, so no story is left with a blank space.
+const picSite = it => (it.company && it.ci != null ? (watchList()[it.ci] || {}).site : "") || titleSite(it.title) || it.site || "";
+const pic = (it, cls) => {
+  const site = picSite(it), fb = `<span class="pic-fb">${site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(site)}&sz=128" alt="" width="48" height="48" loading="lazy" onerror="this.remove()">` : ""}<b>${esc(it.source || "")}</b></span>`;
+  const bad = "this.parentNode.classList.add('nopic');this.remove()";
+  return /^https:\/\//.test(it.link || "") ? `<span class="pic ${cls}">${fb}<img class="pic-img" src="/api/img?u=${encodeURIComponent(it.link)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth<300||this.naturalWidth/this.naturalHeight<1.25||this.naturalWidth/this.naturalHeight>2.6){${bad}}" onerror="${bad}"></span>` : `<span class="pic ${cls} nopic">${fb}</span>`;
+};
 const CUR = { AUD: "A$", USD: "$", EUR: "€", INR: "₹", GBP: "£", CHF: "CHF ", HKD: "HK$", CNY: "¥", JPY: "¥", SGD: "S$", CAD: "C$" };
 const priceTxt = q => /^\^/.test(q.symbol || "") ? fmt(q.price) : q.currency === "GBp" ? `${fmt(q.price, 0)}p` : `${CUR[q.currency] || ""}${fmt(q.price)}`;
 function sideRow(s, n, q, site) {
@@ -609,7 +619,11 @@ function renderFront() {
   const all = secs.flatMap(x => x.items.map(it => ({ ...it, secId: x.id, secTitle: x.title })));
   // The lead is the story the most outlets are covering in the last 12 hours, so it really is the biggest one.
   const fresh = all.filter(i => (i.time || 0) > Date.now() - 12 * 36e5);
-  const lead = [...(fresh.length ? fresh : all)].sort((a, b) => ((b.more || []).length - (a.more || []).length) || (b.time || 0) - (a.time || 0))[0];
+  // Share-price chatter is never the lead, and syndicated copies of one rival press release don't count as big coverage.
+  const leadable = i => !/\b(stock|shares?)\b.*\b(underperform|outperform|falls?|rises?|gains?|slips?|jumps?)/i.test(i.title) && i.cat !== "market";
+  const weight = i => (i.more || []).length + (i.secId === "top" ? 3 : i.secId === "rivals" ? -2 : 0);
+  const cands = (fresh.length ? fresh : all).filter(leadable);
+  const lead = [...(cands.length ? cands : all)].sort((a, b) => weight(b) - weight(a) || (b.time || 0) - (a.time || 0))[0];
   if (lead) secs = secs.map(x => ({ ...x, items: x.items.filter(i => i.link !== lead.link) }));
   const lw = lead ? storyWords(lead.title) : null;
   const related = lead ? all.filter(i => i.link !== lead.link && [...storyWords(i.title)].filter(w => lw.has(w)).length >= 2).slice(0, 3) : [];
@@ -1143,15 +1157,27 @@ async function fillRates() {
   try {
     ratesData = ratesData || await getJSON("/data/rates.json");
     const banks = ratesData.banks;
-    // What happens next, in date order, then one table with every bank side by side.
+    // A card per bank: the rate big, which way it last moved, and how long until the next decision. Upcoming decisions first.
     const today = Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
-    const soon = banks.map(b => ({ b, t: nextDate(b.next) })).filter(x => x.t != null && x.t >= today).sort((a, b) => a.t - b.t);
-    const tag = b => `<span class="tag ${b.dir === "up" ? "t-up" : b.dir === "down" ? "t-down" : "t-flat"}">${b.dir === "up" ? "Raised" : b.dir === "down" ? "Cut" : "On hold"}</span>`;
-    box.innerHTML = (soon.length ? `<div class="rnext"><h3>Coming up</h3><ol>${soon.map(({ b }) => `<li><b>${esc(shortDate(b.next))}</b><span>${esc(b.short)} decides. Now ${esc(b.rate)}; ${esc(b.stance.charAt(0).toLowerCase() + b.stance.slice(1))}.</span></li>`).join("")}</ol></div>` : "")
-      + `<div class="ftable-wrap"><table class="ftable rtable"><thead><tr><th>Central bank</th><th>Rate</th><th>Last move</th><th>Next decision</th></tr></thead><tbody>`
-      + banks.map(b => `<tr><td><b>${esc(b.bank)}</b><div class="meta">${esc(b.country)} · ${esc(b.measure)}</div></td><td class="num big">${esc(b.rate)}</td><td>${tag(b)} ${esc(b.last)}</td><td>${esc(b.next)}</td></tr>
-        <tr class="rsub"><td colspan="4"><p>${esc(b.summary || "")} <a class="meta" href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)}</a></p><p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p></td></tr>`).join("")
-      + `</tbody></table></div><p class="meta" style="margin-top:10px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))} against each central bank's own release.</p>`;
+    const FLAG = { rbi: "🇮🇳", fed: "🇺🇸", ecb: "🇪🇺", boe: "🇬🇧", boj: "🇯🇵", pboc: "🇨🇳" };
+    const days = b => { const t = nextDate(b.next); return t == null ? null : Math.round((t - today) / 864e5); };
+    const inTxt = d => d == null ? "" : d < 0 ? "" : d === 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`;
+    const top = Math.max(...banks.map(b => parseFloat(String(b.rate).split(/[–-]/).pop()) || 0), 1);
+    const soon = banks.map(b => ({ b, d: days(b) })).filter(x => x.d != null && x.d >= 0).sort((a, b) => a.d - b.d);
+    const groups = []; soon.forEach(x => { const g = groups.find(g => g.k === shortDate(x.b.next)); g ? g.b.push(x.b) : groups.push({ k: shortDate(x.b.next), d: x.d, b: [x.b] }); });
+    const order = [...banks].sort((a, b) => (days(a) ?? 999) - (days(b) ?? 999));
+    box.innerHTML = (groups.length ? `<div class="rsoon"><span class="rsoon-h">Next decisions</span>${groups.map(g => `<span class="rchip${g.d <= 7 ? " hot" : ""}"><b>${esc(g.k)}</b>${esc(g.b.map(b => b.short).join(", "))}<small>${esc(inTxt(g.d))}</small></span>`).join("")}</div>` : "")
+      + `<div class="rgrid">${order.map(b => { const v = parseFloat(String(b.rate).split(/[–-]/).pop()) || 0, d = days(b);
+        return `<article class="rcard r-${esc(b.dir)}">
+          <header><span class="rflag" aria-hidden="true">${FLAG[b.id] || ""}</span><div><b>${esc(b.short)}</b><small>${esc(b.bank)}</small></div><span class="tag ${b.dir === "up" ? "t-up" : b.dir === "down" ? "t-down" : "t-flat"}">${b.dir === "up" ? "▲ Raised" : b.dir === "down" ? "▼ Cut" : "■ On hold"}</span></header>
+          <div class="rbig">${esc(b.rate)}<small>${esc(b.measure)}</small></div>
+          <div class="rbar" aria-hidden="true"><i style="width:${(v / top * 100).toFixed(0)}%"></i></div>
+          <dl><div><dt>Last move</dt><dd>${esc(b.last)}</dd></div><div><dt>Next decision</dt><dd>${esc(b.next)}${d != null && d >= 0 ? ` <span class="${d <= 7 ? "tnew" : "meta"}">· ${esc(inTxt(d))}</span>` : ""}</dd></div></dl>
+          <p class="rstance"><span class="meta">Stance</span> ${esc(b.stance)}</p>
+          <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p>
+          <a class="rsrc" href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)} ↗</a>
+        </article>`; }).join("")}</div>
+      <p class="meta" style="margin-top:12px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))} against each central bank's own release. Bars compare each policy rate with the highest one here.</p>`;
     const qs = banks.map(b => `q=${encodeURIComponent(b.news)}`).join("&");
     // A bank's latest headline has to name that bank; market wraps and week-ahead previews that only mention it are skipped.
     newsJSON(`/api/news?${qs}&days=14&n=10`).then(d => banks.forEach(b => {
