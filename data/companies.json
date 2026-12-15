@@ -2,26 +2,801 @@
  "updated": "2026-12-14",
  "note": "Leaders, India presence, labs and customers from each company's own site, annual reports and reputable news. Blank where nothing could be confirmed.",
  "companies": [
-  {"name":"ALS Limited","site":"alsglobal.com","hq":"Brisbane, Australia","what":"Global testing group. Life Sciences covers pharma, food, environmental and beauty testing; Nuvisan is its pharma CRO/CDMO arm.","scale":"FY26 revenue A$3.32bn (+10.7%), Life Sciences A$2.03bn; 22,000+ staff","ceo":{"name":"Malcolm Deane","title":"CEO and Managing Director"},"leaders":[{"name":"Stuart Hutton","title":"CFO"},{"name":"Rickard Olofsson","title":"EGM, Pharmaceutical"},{"name":"Nigel Garrard","title":"Chairman"}],"india":{"head":null,"sites":["Bengaluru (Bommasandra): USFDA-inspected cGMP pharma testing, NABL environmental and food","Navi Mumbai: Analytical Solutions (acquired 2023), E&L, method development and validation","Hyderabad: pharma chemistry lab opened Aug 2026 with Nuvisan"],"note":null},"labs":"450+ offices in 70+ countries; new hub labs being built in Lima, Sydney, Bangkok and Prague","customers":"Global pharma across discovery and development, plus food, environmental and mining clients","sources":["https://www.alsglobal.com/cs/News-and-publications/2026/05/ALS-Limited-delivers-record-FY26-result","https://www.alsglobal.com/en/News-and-publications/2026/08/ALS-expands-pharmaceutical-chemistry-capabilities-in-India","https://www.alsglobal.com/en/india"]},
-  {"name":"Eurofins Scientific","site":"eurofins.com","hq":"Luxembourg","what":"World's largest lab-testing network. BioPharma Services: GMP product testing, discovery, preclinical CRO, central lab and CDMO.","scale":"FY2025 revenue €7.30bn, BioPharma €2.06bn; 65,000+ staff","ceo":{"name":"Dr Gilles Martin","title":"Chairman and CEO"},"leaders":[{"name":"Laurent Lebras","title":"Group Finance & Administration Director"},{"name":"Baber Qazi","title":"SVP BioPharma Services Europe"},{"name":"Brian Williams","title":"EVP, Asia Pacific"}],"india":{"head":null,"sites":["Bengaluru (Peenya): Eurofins Advinus, discovery, DMPK, GLP tox, CDMO","Bengaluru: BioPharma Product Testing, USFDA-inspected, nitrosamines, E&L, stability","Bengaluru (Whitefield): Global Central Laboratory for clinical trials"],"note":"India pharma work is centred on Bengaluru"},"labs":"950+ labs in 59 countries. Buying Element's North American life-science testing arm (27 labs, $400m), due to close Q4 2026","customers":"Biopharma, food, environment, clinical and consumer clients","sources":["https://www.eurofins.com/en/leadership/group-operating-council/","https://www.eurofins.com/about-us/eurofins-fact-sheet/","https://www.eurofins.com/biopharma-services/product-testing/locations/india/"]},
-  {"name":"Vimta Labs","site":"vimta.com","hq":"Hyderabad, India","what":"Indian CRO and testing lab: preclinical, clinical BA/BE, cGMP analytical, biologics CRDMO, plus food, environment and E&E testing.","scale":"FY26 income ₹416 crore (+19.5%); 1,384 staff; Q1 FY27 income ₹113 crore (+13.7%)","ceo":{"name":"Harita Vasireddi","title":"Managing Director"},"leaders":[{"name":"Dr S. P. Vasireddi","title":"Executive Chairman"},{"name":"Siva Rama Krishna Kambhampati","title":"CFO"},{"name":"Harriman Vungal","title":"Executive Director, Operations"}],"india":{"head":{"name":"Harita Vasireddi","title":"Managing Director"},"sites":["Hyderabad (Cherlapally): central lab","Hyderabad (Genome Valley): life-sciences campus, preclinical, clinical, biologics","Six food labs, one E&E lab"],"note":"Started biologics contract R&D in 2026"},"labs":"All labs in India; serves clients in 60+ countries","customers":"30,000+ customers across pharma, food, E&E and environment","sources":["https://vimta.com/wp-content/uploads/36th-Annual-Report-2026.pdf","https://www.indianpharmapost.com/news/vimta-labs-posts-strong-q1-fy27-performance-21015","https://vimta.com/"]},
-  {"name":"SGS","site":"sgs.com","hq":"Baar, Switzerland","what":"Largest TIC company. Health & Nutrition includes biopharma and pharma testing: stability, E&L, nitrosamines, biologics.","scale":"2025 revenue CHF 6.95bn (5.6% organic); 100,000+ staff","ceo":{"name":"Géraldine Picaud","title":"CEO"},"leaders":[{"name":"Marta Vlatchkova","title":"CFO"},{"name":"Steven Du","title":"Head of Asia Pacific"},{"name":"Calvin Grieder","title":"Chair"}],"india":{"head":{"name":"Amit Thakkar","title":"MD, India, Bangladesh and Sri Lanka"},"sites":["Mumbai (Vikhroli): India HQ","Navi Mumbai: pharma lab, WHO PQ approved, E&L lab"],"note":"75+ years in India; bought Panacea Infosec in 2026"},"labs":"2,500+ labs and facilities in 115 countries","customers":"Cross-industry, including pharma and biopharma","sources":["https://www.sgs.com/en/news/2026/02/2025-full-year-results","https://www.sgs.com/en/our-company/about-sgs/executive-committee","https://www.sgs.com/en-in/service-groups/biopharmaceutical-and-pharmaceutical-services"]},
-  {"name":"Intertek","site":"intertek.com","hq":"London, UK","what":"Global TIC and assurance group. Health and Safety division includes pharma analytical testing (E&L, impurities, stability) and GxP audits.","scale":"2025 revenue £3.43bn; 45,425 staff. EQT £9.5bn takeover agreed Jun 2026, due to complete Q1 2027","ceo":{"name":"André Lacroix","title":"CEO"},"leaders":[{"name":"Laura Crespi","title":"CFO"},{"name":"Colm Deasy","title":"EVP, Asia Pacific"},{"name":"Bertrand Mallet","title":"Chief Commercial Officer"}],"india":{"head":{"name":"Ajay Kapoor","title":"Regional MD, South Asia"},"sites":["Mumbai (Chandivali): USFDA-audited cGMP, GLP pharma lab; E&L, stability, validation","Hyderabad: food testing lab"],"note":"2,400+ staff in India"},"labs":"1,000+ labs and offices in 100+ countries","customers":"Consumer, industrial, energy and pharma clients","sources":["https://www.intertek.com/about/executive-committee/","https://www.cityam.com/intertek-to-quit-ftse-100-after-agreeing-10bn-eqt-takeover/","https://intertek.com/pharmaceutical/mumbai-india"]},
-  {"name":"WuXi AppTec","site":"wuxiapptec.com","hq":"Shanghai, China","what":"Integrated CRDMO: small-molecule and TIDES CDMO, WuXi Testing and WuXi Biology discovery services.","scale":"2025 revenue RMB 45.5bn (continuing +21.4%); ~39,000 staff; backlog RMB 59.8bn","ceo":{"name":"Dr Ge Li","title":"Chairman and CEO"},"leaders":[{"name":"Dr Minzhang Chen","title":"Co-CEO"},{"name":"Dr Steve Yang","title":"Co-CEO"},{"name":"Florence Shi","title":"CFO"}],"india":{"head":null,"sites":[],"note":"No India operations"},"labs":"China, US, Switzerland, Germany, Japan, South Korea, Singapore (Tuas site due 2027)","customers":"Thousands of partners in 30+ countries; worked on 8 of 30 FDA small-molecule approvals in 2025","sources":["https://www.wuxiapptec.com/about/leadership","https://www.biospace.com/press-releases/wuxi-apptec-beat-full-year-guidance-and-achieved-record-performance-in-2025"]},
-  {"name":"Charles River Laboratories","site":"criver.com","hq":"Wilmington, Massachusetts, USA","what":"Preclinical CRO: research models, discovery and safety assessment, plus microbial QC, biologics testing and CDMO.","scale":"2025 revenue $4.02bn (-0.9%); ~19,700 staff","ceo":{"name":"Birgit Girshick","title":"CEO (since May 2026)"},"leaders":[{"name":"Glenn Coleman","title":"CFO"},{"name":"Dr Namandjé Bumpus","title":"Chief Scientific and Innovation Officer"},{"name":"Martin Mackay","title":"Board Chair"}],"india":{"head":null,"sites":["Navi Mumbai (CBD Belapur): Accugenix microbial identification lab","Offices in Bengaluru, Ahmedabad, Hyderabad"],"note":"India work is mainly microbial QC (Endosafe, Celsis, Accugenix)"},"labs":"120+ sites in 20+ countries; about 12 closures or consolidations planned","customers":"Mostly large biopharma, plus biotech, CROs/CDMOs, academia; no client above 4% of revenue","sources":["https://ir.criver.com/management/birgit-girshick","https://ir.criver.com/news-releases/news-release-details/charles-river-laboratories-announces-fourth-quarter-and-full-14/","https://backend.www.criver.com/india"]},
-  {"name":"Labcorp","site":"labcorp.com","hq":"Burlington, North Carolina, USA","what":"Diagnostics plus biopharma lab services: central labs, early development, bioanalytical and clinical trial testing.","scale":"FY2025 revenue $13.95bn, Biopharma Lab Services $3.10bn; ~71,000 staff","ceo":{"name":"Adam Schechter","title":"Chairman, President and CEO"},"leaders":[{"name":"Dr Brian Caveney","title":"President, Biopharma Laboratory Services"},{"name":"Julia Wang","title":"CFO"},{"name":"Bryan Vaughn","title":"President, Diagnostics"}],"india":{"head":null,"sites":["Bengaluru: Labcorp Laboratories India, sales for drug development services"],"note":"No central lab in India"},"labs":"9 central labs: Indianapolis, Memphis, Geneva, Mönchengladbach, Kawagoe, Shanghai, Singapore, Pretoria, São Paulo (2027)","customers":"Pharma and biotech in ~100 countries; supported 85%+ of FDA new drug approvals in 2025","sources":["https://www.labcorp.com/education-events/press-releases/labcorp-announces-2025-fourth-quarter-and-full-year-results","https://ir.labcorp.com/corporate-governance/management","https://www.labcorp.com/es/biopharma/locations/asia-pacific/india"]},
-  {"name":"Thermo Fisher Scientific","site":"thermofisher.com","hq":"Waltham, Massachusetts, USA","what":"Life-science tools plus pharma services: PPD clinical research and Patheon CDMO.","scale":"FY2025 revenue $44.6bn; ~100,000 staff","ceo":{"name":"Marc Casper","title":"Chairman and CEO"},"leaders":[{"name":"Gianluca Pettiti","title":"President and COO"},{"name":"James Meyer","title":"CFO"},{"name":"Sebastian Pacios","title":"President, Clinical Research"}],"india":{"head":null,"sites":["Bengaluru: PPD office","2 R&D centres, 8 plants, 4 capability centres across Bengaluru, Mumbai, Hyderabad, Ahmedabad, Pune, Nashik, Delhi-NCR"],"note":"5,500+ staff in India"},"labs":"PPD bioanalytical, biomarker, central lab, GMP and vaccine labs in the US, Europe and China","customers":"Pharma and biotech sponsors","sources":["https://www.businesswire.com/news/home/20260129692126/en/Thermo-Fisher-Scientific-Reports-Fourth-Quarter-and-Full-Year-2025-Results","https://www.ppd.com/who-we-are/locations/","https://jobs.thermofisher.com/global/en/india"]},
-  {"name":"Nelson Labs","site":"nelsonlabs.com","hq":"Salt Lake City, Utah, USA","what":"Microbiological and analytical testing for medical device and pharma makers: E&L, sterility. Part of Sotera Health.","scale":"2025 revenue ~$220m (-3.9%); 1,100+ staff","ceo":{"name":"Riaz Bandali","title":"President (since Jul 2026)"},"leaders":[{"name":"Alton Shader","title":"CEO, Sotera Health"},{"name":"Matt Cushing","title":"VP, Quality and Science"}],"india":{"head":null,"sites":[],"note":null},"labs":"12 sites in the US, Mexico, Europe and China","customers":"Hundreds of medical device, pharma and tissue companies a year","sources":["https://www.nelsonlabs.com/nelson-laboratories-leadership-team/","https://investors.soterahealth.com/management/riaz-bandali-riaz-bandali"]},
-  {"name":"Tentamus","site":"tentamus.com","hq":"Berlin, Germany","what":"Network of contract labs for food, supplements, cosmetics, pharma, medical devices and environment.","scale":"3,200 staff; ~90 sites in 23 countries","ceo":{"name":"Dr Christian Rebhan","title":"CEO"},"leaders":[{"name":"Eike Walters","title":"CFO"},{"name":"Eva-Aster de Gier","title":"COO"}],"india":{"head":null,"sites":["Hyderabad (Kompally): Tentamus India (formerly Megsan Labs)"],"note":"Entered India by buying Megsan Labs in 2022"},"labs":"~90 sites in 23 countries","customers":"Food, nutraceutical, cosmetics, pharma and device makers","sources":["https://www.tentamus.com/company/about-us/","https://www.tentamus.com/news/tentamus-group-announces-new-ceo/"]},
-  {"name":"TÜV SÜD","site":"tuvsud.com","hq":"Munich, Germany","what":"TIC group; life-science work is mainly medical device and IVD testing, plus food, chemical and microbiology labs.","scale":"2025 revenue €3.6bn (+6.1%); ~30,000 staff","ceo":{"name":"Patrick Vollmer","title":"CEO (since Feb 2026)"},"leaders":[{"name":"Sabine Nitzsche","title":"CFO"},{"name":"Ishan Palit","title":"COO"},{"name":"Niranjan Nadkarni","title":"CEO, South & Southeast Asia, Middle East & Africa"}],"india":{"head":{"name":"Simon Lemin","title":"CEO, TÜV SÜD South Asia"},"sites":["Bengaluru (Devanahalli): €15m lab campus, medical devices and IVD","Bengaluru (Peenya): food, chemical and microbiology lab"],"note":"14 labs across South Asia; 10,000+ clients"},"labs":"14 labs in South Asia; global count not published","customers":"Automotive, food, healthcare and industrial clients","sources":["https://www.tuvsud.com/en/newsroom/press-releases/2026/may/tuev-sued-reports-resilient-growth-and-advances-power-2030-strategy","https://www.tuvsud.com/en-in/about-us/leadership/india-leadership","https://www.biospectrumindia.com/news/93/23955/tv-sd-invests-15-m-in-lab-training-centre-for-medical-devices-in-bengaluru.html"]},
-  {"name":"Solvias","site":"solvias.com","hq":"Kaiseraugst, Switzerland","what":"CMC analytical testing for pharma and biotech: small molecules, biologics, cell and gene therapy.","scale":"800+ staff in Europe and the US; 700+ customers","ceo":{"name":"Archie Cullen","title":"CEO"},"leaders":[{"name":"Jarlath Keating","title":"President, Solvias USA"},{"name":"Dr Daniel Galbraith","title":"Chief Scientific Officer"}],"india":{"head":null,"sites":[],"note":null},"labs":"Six centres in Switzerland, France, the US and the Netherlands","customers":"19 of the top 20 pharma companies","sources":["https://www.solvias.com/about-us/","https://www.solvias.com/about-us/leadership-team/"]},
-  {"name":"Kymos","site":"kymos.com","hq":"Barcelona, Spain","what":"European CRO for bioanalysis and CMC/QC testing of small molecules, biologics, oligos, peptides and advanced therapies.","scale":"2025 revenue €27m","ceo":{"name":"Joan Puig de Dou","title":"CEO"},"leaders":[{"name":"Àngel Martínez","title":"CFO"},{"name":"Cosme Aragonés","title":"Business Development Director"}],"india":{"head":null,"sites":[],"note":null},"labs":"Barcelona, Frankfurt, Monsano (Italy), Hørsholm (Denmark, acquired Apr 2026)","customers":"Clients in 60+ countries, including Celltrion, PharmaMar, Exeltis, Medichem","sources":["https://kymos.com/about-us/","https://kymos.com/facilities/"]},
-  {"name":"CEBIPHAR","site":"cebiphar.com","hq":"Fondettes, France","what":"French analytical CRO: method development and validation, QC, stability, microbiology, veterinary studies.","scale":"~100 staff; part of Teranga group","ceo":{"name":"Éric Petat","title":"President"},"leaders":[{"name":"Gérald de Fontenay","title":"Technical and Scientific Director"}],"india":{"head":null,"sites":[],"note":null},"labs":"Fondettes and Toulouse, France","customers":"Pharma, biopharma, device, veterinary and cosmetics firms","sources":["https://www.cebiphar.com/en/","https://www.cphi-online.com/company/cebiphar-teranga-group/"]},
-  {"name":"Cormica","site":"cormica.com","hq":"London, UK","what":"Life-science testing for pharma, medical device and combination products: microbiology, analytical, packaging, biocompatibility. Includes Wickham Micro.","scale":"Six lab businesses in the UK, EU and US; owned by Limerston Capital","ceo":{"name":"Mark Hammond","title":"CEO"},"leaders":[{"name":"Mark Botting","title":"Chief Commercial Officer"},{"name":"Ben Cliff","title":"Chief Transformation Officer"}],"india":{"head":null,"sites":[],"note":null},"labs":"UK, EU and US","customers":"Pharma, medtech and combination-product makers, including Gerresheimer","sources":["https://www.cormica.com/about","https://www.cormica.com/cormica-appoints-mark-botting-as-chief-commercial-officer/"]},
-  {"name":"BioAgilytix","site":"bioagilytix.com","hq":"Durham, North Carolina, USA","what":"Bioanalytical CRO for large molecules: PK, immunogenicity, biomarkers, plus CMC and GMP testing.","scale":"1,100+ staff","ceo":{"name":"Davide Molho","title":"CEO"},"leaders":[{"name":"Dr Linda Robbie","title":"COO"},{"name":"Maureen Marchek","title":"CFO"}],"india":{"head":null,"sites":[],"note":null},"labs":"Durham, Boston, San Diego, Hamburg, Brisbane, Sydney, Melbourne","customers":"Pharma and biotech sponsors","sources":["https://www.bioagilytix.com/blog/leadership-group/senior-leadership/","https://www.bioagilytix.com"]},
-  {"name":"Pace Life Sciences","site":"pacelabs.com","hq":"Minneapolis, Minnesota, USA","what":"CDMO and GMP analytical testing for pharma, biopharma and gene therapy; parent also runs US environmental labs.","scale":"8 life-science sites; owned by Leonard Green and Aurora Capital","ceo":{"name":"Ken Beyer","title":"President and CEO"},"leaders":[{"name":"Andy Fenny","title":"President, Pace Life Sciences"},{"name":"Michael Hausman","title":"CFO"}],"india":{"head":null,"sites":[],"note":null},"labs":"Puerto Rico, New Jersey, North Carolina, Pennsylvania","customers":"Pharma, biopharma and gene therapy companies","sources":["https://www.pacelabs.com/company/leadership-team/","https://www.pacelabs.com/sme-division/life-sciences/"]},
-  {"name":"Catalent","site":"catalent.com","hq":"Somerset, New Jersey, USA","what":"Global CDMO: development, biologics, drug delivery, clinical supply and analytical services. Owned by Novo Holdings since Dec 2024.","scale":"Nearly 40 sites","ceo":{"name":"Alessandro Maselli","title":"President and CEO"},"leaders":[{"name":"Wetteny Joseph","title":"Group President, Pharma and Consumer Health"},{"name":"David McErlane","title":"Group President, Biologics"},{"name":"Matti Masanovich","title":"CFO"}],"india":{"head":null,"sites":[],"note":null},"labs":"Nearly 40 sites across North America, Europe, Asia Pacific and South America","customers":"Pharma, biotech and consumer health companies","sources":["https://www.catalent.com/about-us/#our-leadership","https://www.catalent.com/news/novo-holdings-completes-acquisition-of-catalent"]},
-  {"name":"Curia","site":"curiaglobal.com","hq":"Albany, New York, USA","what":"CDMO (formerly AMRI): small-molecule APIs, biologics, sterile drug product, analytical testing.","scale":"~4,000 staff at 29 sites; Curia India revenue ₹276 crore (FY25)","ceo":null,"leaders":[{"name":"Gerald Auer","title":"CFO, Office of the CEO (interim since Oct 2026)"},{"name":"Brian Teets","title":"Chief Transformation Officer"},{"name":"James Grabowski","title":"President, R&D"}],"india":{"head":null,"sites":["Hyderabad (Genome Valley): Curia India, chemistry manufacturing and R&D","Hyderabad: global shared services centre"],"note":"CEO Philip Macnabb left 30 Sep 2026; search under way"},"labs":"29 sites in the US, Europe and Asia","customers":"Pharma and biopharma","sources":["https://curiaglobal.com/about-us/news/curia-establishes-office-of-the-ceo/","https://curiaglobal.com/about-us/team/"]},
-  {"name":"Element Materials Technology","site":"element.com","hq":"London, UK","what":"TIC group selling its North American life-science testing arm to Eurofins and refocusing on aerospace, defense and industrial testing.","scale":"~$1.5bn revenue; 8,500+ staff; 270+ labs","ceo":{"name":"Jo Wetz","title":"Group CEO"},"leaders":[{"name":"Rick Sluiters","title":"CEO, Aero, Space & Defense"},{"name":"Matt Hopkinson","title":"CEO, Consumer & Industrials"}],"india":{"head":null,"sites":["Mumbai: metallurgical and materials lab"],"note":"No pharma testing in India"},"labs":"270+ labs worldwide","customers":"Aerospace, defense, energy, industrial; biopharma until the sale","sources":["https://www.element.com/about-element/news/2026/07/29/element-materials-technology-announces-new-global-operating-model","https://www.businesswire.com/news/home/20260719989224/en/Eurofins-Agrees-to-Acquire-Element-Materials-Technologys-Life-Sciences-Testing-Services-Business-in-North-America"]}
+  {
+   "name": "ALS Limited",
+   "site": "alsglobal.com",
+   "hq": "Brisbane, Australia",
+   "what": "Global testing group. Life Sciences covers pharma, food, environmental and beauty testing; Nuvisan is its pharma CRO/CDMO arm.",
+   "scale": "FY26 revenue A$3.32bn (+10.7%), Life Sciences A$2.03bn; 22,000+ staff",
+   "ceo": {
+    "name": "Malcolm Deane",
+    "title": "CEO and Managing Director"
+   },
+   "leaders": [
+    {
+     "name": "Stuart Hutton",
+     "title": "CFO"
+    },
+    {
+     "name": "Rickard Olofsson",
+     "title": "EGM, Pharmaceutical"
+    },
+    {
+     "name": "Nigel Garrard",
+     "title": "Chairman"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Bengaluru (Bommasandra): USFDA-inspected cGMP pharma testing, NABL environmental and food",
+     "Navi Mumbai: Analytical Solutions (acquired 2023), E&L, method development and validation",
+     "Hyderabad: pharma chemistry lab opened Aug 2026 with Nuvisan"
+    ],
+    "note": null
+   },
+   "labs": "450+ offices in 70+ countries; new hub labs being built in Lima, Sydney, Bangkok and Prague",
+   "customers": "Global pharma across discovery and development, plus food, environmental and mining clients",
+   "sources": [
+    "https://www.alsglobal.com/cs/News-and-publications/2026/05/ALS-Limited-delivers-record-FY26-result",
+    "https://www.alsglobal.com/en/News-and-publications/2026/08/ALS-expands-pharmaceutical-chemistry-capabilities-in-India",
+    "https://www.alsglobal.com/en/india"
+   ],
+   "lines": [
+    {
+     "label": "Pharma & biopharma testing",
+     "q": "\"pharmaceutical testing\" OR \"pharma testing\" OR nitrosamine OR \"extractables and leachables\" OR \"stability testing\" OR \"GMP testing\""
+    },
+    {
+     "label": "CRO & CDMO",
+     "q": "CRO OR CDMO OR \"contract research organisation\" OR \"contract research organization\" OR \"contract development and manufacturing\""
+    },
+    {
+     "label": "Food testing & safety",
+     "q": "\"food testing\" OR \"food safety\" OR FSSAI OR \"pesticide residue\" OR \"food adulteration\""
+    },
+    {
+     "label": "Environmental testing",
+     "q": "\"environmental testing\" OR \"water testing\" OR PFAS OR \"air quality monitoring\" OR \"soil testing\""
+    },
+    {
+     "label": "Beauty & consumer product testing",
+     "q": "\"cosmetics testing\" OR \"cosmetic safety\" OR \"personal care\" testing OR \"consumer product testing\""
+    },
+    {
+     "label": "Minerals & mining testing",
+     "q": "geochemistry OR \"assay laboratory\" OR \"mineral exploration\" OR \"exploration drilling\" OR \"mining laboratory\""
+    }
+   ]
+  },
+  {
+   "name": "Eurofins Scientific",
+   "site": "eurofins.com",
+   "hq": "Luxembourg",
+   "what": "World's largest lab-testing network. BioPharma Services: GMP product testing, discovery, preclinical CRO, central lab and CDMO.",
+   "scale": "FY2025 revenue €7.30bn, BioPharma €2.06bn; 65,000+ staff",
+   "ceo": {
+    "name": "Dr Gilles Martin",
+    "title": "Chairman and CEO"
+   },
+   "leaders": [
+    {
+     "name": "Laurent Lebras",
+     "title": "Group Finance & Administration Director"
+    },
+    {
+     "name": "Baber Qazi",
+     "title": "SVP BioPharma Services Europe"
+    },
+    {
+     "name": "Brian Williams",
+     "title": "EVP, Asia Pacific"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Bengaluru (Peenya): Eurofins Advinus, discovery, DMPK, GLP tox, CDMO",
+     "Bengaluru: BioPharma Product Testing, USFDA-inspected, nitrosamines, E&L, stability",
+     "Bengaluru (Whitefield): Global Central Laboratory for clinical trials"
+    ],
+    "note": "India pharma work is centred on Bengaluru"
+   },
+   "labs": "950+ labs in 59 countries. Buying Element's North American life-science testing arm (27 labs, $400m), due to close Q4 2026",
+   "customers": "Biopharma, food, environment, clinical and consumer clients",
+   "sources": [
+    "https://www.eurofins.com/en/leadership/group-operating-council/",
+    "https://www.eurofins.com/about-us/eurofins-fact-sheet/",
+    "https://www.eurofins.com/biopharma-services/product-testing/locations/india/"
+   ]
+  },
+  {
+   "name": "Vimta Labs",
+   "site": "vimta.com",
+   "hq": "Hyderabad, India",
+   "what": "Indian CRO and testing lab: preclinical, clinical BA/BE, cGMP analytical, biologics CRDMO, plus food, environment and E&E testing.",
+   "scale": "FY26 income ₹416 crore (+19.5%); 1,384 staff; Q1 FY27 income ₹113 crore (+13.7%)",
+   "ceo": {
+    "name": "Harita Vasireddi",
+    "title": "Managing Director"
+   },
+   "leaders": [
+    {
+     "name": "Dr S. P. Vasireddi",
+     "title": "Executive Chairman"
+    },
+    {
+     "name": "Siva Rama Krishna Kambhampati",
+     "title": "CFO"
+    },
+    {
+     "name": "Harriman Vungal",
+     "title": "Executive Director, Operations"
+    }
+   ],
+   "india": {
+    "head": {
+     "name": "Harita Vasireddi",
+     "title": "Managing Director"
+    },
+    "sites": [
+     "Hyderabad (Cherlapally): central lab",
+     "Hyderabad (Genome Valley): life-sciences campus, preclinical, clinical, biologics",
+     "Six food labs, one E&E lab"
+    ],
+    "note": "Started biologics contract R&D in 2026"
+   },
+   "labs": "All labs in India; serves clients in 60+ countries",
+   "customers": "30,000+ customers across pharma, food, E&E and environment",
+   "sources": [
+    "https://vimta.com/wp-content/uploads/36th-Annual-Report-2026.pdf",
+    "https://www.indianpharmapost.com/news/vimta-labs-posts-strong-q1-fy27-performance-21015",
+    "https://vimta.com/"
+   ]
+  },
+  {
+   "name": "SGS",
+   "site": "sgs.com",
+   "hq": "Baar, Switzerland",
+   "what": "Largest TIC company. Health & Nutrition includes biopharma and pharma testing: stability, E&L, nitrosamines, biologics.",
+   "scale": "2025 revenue CHF 6.95bn (5.6% organic); 100,000+ staff",
+   "ceo": {
+    "name": "Géraldine Picaud",
+    "title": "CEO"
+   },
+   "leaders": [
+    {
+     "name": "Marta Vlatchkova",
+     "title": "CFO"
+    },
+    {
+     "name": "Steven Du",
+     "title": "Head of Asia Pacific"
+    },
+    {
+     "name": "Calvin Grieder",
+     "title": "Chair"
+    }
+   ],
+   "india": {
+    "head": {
+     "name": "Amit Thakkar",
+     "title": "MD, India, Bangladesh and Sri Lanka"
+    },
+    "sites": [
+     "Mumbai (Vikhroli): India HQ",
+     "Navi Mumbai: pharma lab, WHO PQ approved, E&L lab"
+    ],
+    "note": "75+ years in India; bought Panacea Infosec in 2026"
+   },
+   "labs": "2,500+ labs and facilities in 115 countries",
+   "customers": "Cross-industry, including pharma and biopharma",
+   "sources": [
+    "https://www.sgs.com/en/news/2026/02/2025-full-year-results",
+    "https://www.sgs.com/en/our-company/about-sgs/executive-committee",
+    "https://www.sgs.com/en-in/service-groups/biopharmaceutical-and-pharmaceutical-services"
+   ]
+  },
+  {
+   "name": "Intertek",
+   "site": "intertek.com",
+   "hq": "London, UK",
+   "what": "Global TIC and assurance group. Health and Safety division includes pharma analytical testing (E&L, impurities, stability) and GxP audits.",
+   "scale": "2025 revenue £3.43bn; 45,425 staff. EQT £9.5bn takeover agreed Jun 2026, due to complete Q1 2027",
+   "ceo": {
+    "name": "André Lacroix",
+    "title": "CEO"
+   },
+   "leaders": [
+    {
+     "name": "Laura Crespi",
+     "title": "CFO"
+    },
+    {
+     "name": "Colm Deasy",
+     "title": "EVP, Asia Pacific"
+    },
+    {
+     "name": "Bertrand Mallet",
+     "title": "Chief Commercial Officer"
+    }
+   ],
+   "india": {
+    "head": {
+     "name": "Ajay Kapoor",
+     "title": "Regional MD, South Asia"
+    },
+    "sites": [
+     "Mumbai (Chandivali): USFDA-audited cGMP, GLP pharma lab; E&L, stability, validation",
+     "Hyderabad: food testing lab"
+    ],
+    "note": "2,400+ staff in India"
+   },
+   "labs": "1,000+ labs and offices in 100+ countries",
+   "customers": "Consumer, industrial, energy and pharma clients",
+   "sources": [
+    "https://www.intertek.com/about/executive-committee/",
+    "https://www.cityam.com/intertek-to-quit-ftse-100-after-agreeing-10bn-eqt-takeover/",
+    "https://intertek.com/pharmaceutical/mumbai-india"
+   ]
+  },
+  {
+   "name": "WuXi AppTec",
+   "site": "wuxiapptec.com",
+   "hq": "Shanghai, China",
+   "what": "Integrated CRDMO: small-molecule and TIDES CDMO, WuXi Testing and WuXi Biology discovery services.",
+   "scale": "2025 revenue RMB 45.5bn (continuing +21.4%); ~39,000 staff; backlog RMB 59.8bn",
+   "ceo": {
+    "name": "Dr Ge Li",
+    "title": "Chairman and CEO"
+   },
+   "leaders": [
+    {
+     "name": "Dr Minzhang Chen",
+     "title": "Co-CEO"
+    },
+    {
+     "name": "Dr Steve Yang",
+     "title": "Co-CEO"
+    },
+    {
+     "name": "Florence Shi",
+     "title": "CFO"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": "No India operations"
+   },
+   "labs": "China, US, Switzerland, Germany, Japan, South Korea, Singapore (Tuas site due 2027)",
+   "customers": "Thousands of partners in 30+ countries; worked on 8 of 30 FDA small-molecule approvals in 2025",
+   "sources": [
+    "https://www.wuxiapptec.com/about/leadership",
+    "https://www.biospace.com/press-releases/wuxi-apptec-beat-full-year-guidance-and-achieved-record-performance-in-2025"
+   ]
+  },
+  {
+   "name": "Charles River Laboratories",
+   "site": "criver.com",
+   "hq": "Wilmington, Massachusetts, USA",
+   "what": "Preclinical CRO: research models, discovery and safety assessment, plus microbial QC, biologics testing and CDMO.",
+   "scale": "2025 revenue $4.02bn (-0.9%); ~19,700 staff",
+   "ceo": {
+    "name": "Birgit Girshick",
+    "title": "CEO (since May 2026)"
+   },
+   "leaders": [
+    {
+     "name": "Glenn Coleman",
+     "title": "CFO"
+    },
+    {
+     "name": "Dr Namandjé Bumpus",
+     "title": "Chief Scientific and Innovation Officer"
+    },
+    {
+     "name": "Martin Mackay",
+     "title": "Board Chair"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Navi Mumbai (CBD Belapur): Accugenix microbial identification lab",
+     "Offices in Bengaluru, Ahmedabad, Hyderabad"
+    ],
+    "note": "India work is mainly microbial QC (Endosafe, Celsis, Accugenix)"
+   },
+   "labs": "120+ sites in 20+ countries; about 12 closures or consolidations planned",
+   "customers": "Mostly large biopharma, plus biotech, CROs/CDMOs, academia; no client above 4% of revenue",
+   "sources": [
+    "https://ir.criver.com/management/birgit-girshick",
+    "https://ir.criver.com/news-releases/news-release-details/charles-river-laboratories-announces-fourth-quarter-and-full-14/",
+    "https://backend.www.criver.com/india"
+   ]
+  },
+  {
+   "name": "Labcorp",
+   "site": "labcorp.com",
+   "hq": "Burlington, North Carolina, USA",
+   "what": "Diagnostics plus biopharma lab services: central labs, early development, bioanalytical and clinical trial testing.",
+   "scale": "FY2025 revenue $13.95bn, Biopharma Lab Services $3.10bn; ~71,000 staff",
+   "ceo": {
+    "name": "Adam Schechter",
+    "title": "Chairman, President and CEO"
+   },
+   "leaders": [
+    {
+     "name": "Dr Brian Caveney",
+     "title": "President, Biopharma Laboratory Services"
+    },
+    {
+     "name": "Julia Wang",
+     "title": "CFO"
+    },
+    {
+     "name": "Bryan Vaughn",
+     "title": "President, Diagnostics"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Bengaluru: Labcorp Laboratories India, sales for drug development services"
+    ],
+    "note": "No central lab in India"
+   },
+   "labs": "9 central labs: Indianapolis, Memphis, Geneva, Mönchengladbach, Kawagoe, Shanghai, Singapore, Pretoria, São Paulo (2027)",
+   "customers": "Pharma and biotech in ~100 countries; supported 85%+ of FDA new drug approvals in 2025",
+   "sources": [
+    "https://www.labcorp.com/education-events/press-releases/labcorp-announces-2025-fourth-quarter-and-full-year-results",
+    "https://ir.labcorp.com/corporate-governance/management",
+    "https://www.labcorp.com/es/biopharma/locations/asia-pacific/india"
+   ]
+  },
+  {
+   "name": "Thermo Fisher Scientific",
+   "site": "thermofisher.com",
+   "hq": "Waltham, Massachusetts, USA",
+   "what": "Life-science tools plus pharma services: PPD clinical research and Patheon CDMO.",
+   "scale": "FY2025 revenue $44.6bn; ~100,000 staff",
+   "ceo": {
+    "name": "Marc Casper",
+    "title": "Chairman and CEO"
+   },
+   "leaders": [
+    {
+     "name": "Gianluca Pettiti",
+     "title": "President and COO"
+    },
+    {
+     "name": "James Meyer",
+     "title": "CFO"
+    },
+    {
+     "name": "Sebastian Pacios",
+     "title": "President, Clinical Research"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Bengaluru: PPD office",
+     "2 R&D centres, 8 plants, 4 capability centres across Bengaluru, Mumbai, Hyderabad, Ahmedabad, Pune, Nashik, Delhi-NCR"
+    ],
+    "note": "5,500+ staff in India"
+   },
+   "labs": "PPD bioanalytical, biomarker, central lab, GMP and vaccine labs in the US, Europe and China",
+   "customers": "Pharma and biotech sponsors",
+   "sources": [
+    "https://www.businesswire.com/news/home/20260129692126/en/Thermo-Fisher-Scientific-Reports-Fourth-Quarter-and-Full-Year-2025-Results",
+    "https://www.ppd.com/who-we-are/locations/",
+    "https://jobs.thermofisher.com/global/en/india"
+   ]
+  },
+  {
+   "name": "Nelson Labs",
+   "site": "nelsonlabs.com",
+   "hq": "Salt Lake City, Utah, USA",
+   "what": "Microbiological and analytical testing for medical device and pharma makers: E&L, sterility. Part of Sotera Health.",
+   "scale": "2025 revenue ~$220m (-3.9%); 1,100+ staff",
+   "ceo": {
+    "name": "Riaz Bandali",
+    "title": "President (since Jul 2026)"
+   },
+   "leaders": [
+    {
+     "name": "Alton Shader",
+     "title": "CEO, Sotera Health"
+    },
+    {
+     "name": "Matt Cushing",
+     "title": "VP, Quality and Science"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "12 sites in the US, Mexico, Europe and China",
+   "customers": "Hundreds of medical device, pharma and tissue companies a year",
+   "sources": [
+    "https://www.nelsonlabs.com/nelson-laboratories-leadership-team/",
+    "https://investors.soterahealth.com/management/riaz-bandali-riaz-bandali"
+   ]
+  },
+  {
+   "name": "Tentamus",
+   "site": "tentamus.com",
+   "hq": "Berlin, Germany",
+   "what": "Network of contract labs for food, supplements, cosmetics, pharma, medical devices and environment.",
+   "scale": "3,200 staff; ~90 sites in 23 countries",
+   "ceo": {
+    "name": "Dr Christian Rebhan",
+    "title": "CEO"
+   },
+   "leaders": [
+    {
+     "name": "Eike Walters",
+     "title": "CFO"
+    },
+    {
+     "name": "Eva-Aster de Gier",
+     "title": "COO"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Hyderabad (Kompally): Tentamus India (formerly Megsan Labs)"
+    ],
+    "note": "Entered India by buying Megsan Labs in 2022"
+   },
+   "labs": "~90 sites in 23 countries",
+   "customers": "Food, nutraceutical, cosmetics, pharma and device makers",
+   "sources": [
+    "https://www.tentamus.com/company/about-us/",
+    "https://www.tentamus.com/news/tentamus-group-announces-new-ceo/"
+   ]
+  },
+  {
+   "name": "TÜV SÜD",
+   "site": "tuvsud.com",
+   "hq": "Munich, Germany",
+   "what": "TIC group; life-science work is mainly medical device and IVD testing, plus food, chemical and microbiology labs.",
+   "scale": "2025 revenue €3.6bn (+6.1%); ~30,000 staff",
+   "ceo": {
+    "name": "Patrick Vollmer",
+    "title": "CEO (since Feb 2026)"
+   },
+   "leaders": [
+    {
+     "name": "Sabine Nitzsche",
+     "title": "CFO"
+    },
+    {
+     "name": "Ishan Palit",
+     "title": "COO"
+    },
+    {
+     "name": "Niranjan Nadkarni",
+     "title": "CEO, South & Southeast Asia, Middle East & Africa"
+    }
+   ],
+   "india": {
+    "head": {
+     "name": "Simon Lemin",
+     "title": "CEO, TÜV SÜD South Asia"
+    },
+    "sites": [
+     "Bengaluru (Devanahalli): €15m lab campus, medical devices and IVD",
+     "Bengaluru (Peenya): food, chemical and microbiology lab"
+    ],
+    "note": "14 labs across South Asia; 10,000+ clients"
+   },
+   "labs": "14 labs in South Asia; global count not published",
+   "customers": "Automotive, food, healthcare and industrial clients",
+   "sources": [
+    "https://www.tuvsud.com/en/newsroom/press-releases/2026/may/tuev-sued-reports-resilient-growth-and-advances-power-2030-strategy",
+    "https://www.tuvsud.com/en-in/about-us/leadership/india-leadership",
+    "https://www.biospectrumindia.com/news/93/23955/tv-sd-invests-15-m-in-lab-training-centre-for-medical-devices-in-bengaluru.html"
+   ]
+  },
+  {
+   "name": "Solvias",
+   "site": "solvias.com",
+   "hq": "Kaiseraugst, Switzerland",
+   "what": "CMC analytical testing for pharma and biotech: small molecules, biologics, cell and gene therapy.",
+   "scale": "800+ staff in Europe and the US; 700+ customers",
+   "ceo": {
+    "name": "Archie Cullen",
+    "title": "CEO"
+   },
+   "leaders": [
+    {
+     "name": "Jarlath Keating",
+     "title": "President, Solvias USA"
+    },
+    {
+     "name": "Dr Daniel Galbraith",
+     "title": "Chief Scientific Officer"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "Six centres in Switzerland, France, the US and the Netherlands",
+   "customers": "19 of the top 20 pharma companies",
+   "sources": [
+    "https://www.solvias.com/about-us/",
+    "https://www.solvias.com/about-us/leadership-team/"
+   ]
+  },
+  {
+   "name": "Kymos",
+   "site": "kymos.com",
+   "hq": "Barcelona, Spain",
+   "what": "European CRO for bioanalysis and CMC/QC testing of small molecules, biologics, oligos, peptides and advanced therapies.",
+   "scale": "2025 revenue €27m",
+   "ceo": {
+    "name": "Joan Puig de Dou",
+    "title": "CEO"
+   },
+   "leaders": [
+    {
+     "name": "Àngel Martínez",
+     "title": "CFO"
+    },
+    {
+     "name": "Cosme Aragonés",
+     "title": "Business Development Director"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "Barcelona, Frankfurt, Monsano (Italy), Hørsholm (Denmark, acquired Apr 2026)",
+   "customers": "Clients in 60+ countries, including Celltrion, PharmaMar, Exeltis, Medichem",
+   "sources": [
+    "https://kymos.com/about-us/",
+    "https://kymos.com/facilities/"
+   ]
+  },
+  {
+   "name": "CEBIPHAR",
+   "site": "cebiphar.com",
+   "hq": "Fondettes, France",
+   "what": "French analytical CRO: method development and validation, QC, stability, microbiology, veterinary studies.",
+   "scale": "~100 staff; part of Teranga group",
+   "ceo": {
+    "name": "Éric Petat",
+    "title": "President"
+   },
+   "leaders": [
+    {
+     "name": "Gérald de Fontenay",
+     "title": "Technical and Scientific Director"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "Fondettes and Toulouse, France",
+   "customers": "Pharma, biopharma, device, veterinary and cosmetics firms",
+   "sources": [
+    "https://www.cebiphar.com/en/",
+    "https://www.cphi-online.com/company/cebiphar-teranga-group/"
+   ]
+  },
+  {
+   "name": "Cormica",
+   "site": "cormica.com",
+   "hq": "London, UK",
+   "what": "Life-science testing for pharma, medical device and combination products: microbiology, analytical, packaging, biocompatibility. Includes Wickham Micro.",
+   "scale": "Six lab businesses in the UK, EU and US; owned by Limerston Capital",
+   "ceo": {
+    "name": "Mark Hammond",
+    "title": "CEO"
+   },
+   "leaders": [
+    {
+     "name": "Mark Botting",
+     "title": "Chief Commercial Officer"
+    },
+    {
+     "name": "Ben Cliff",
+     "title": "Chief Transformation Officer"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "UK, EU and US",
+   "customers": "Pharma, medtech and combination-product makers, including Gerresheimer",
+   "sources": [
+    "https://www.cormica.com/about",
+    "https://www.cormica.com/cormica-appoints-mark-botting-as-chief-commercial-officer/"
+   ]
+  },
+  {
+   "name": "BioAgilytix",
+   "site": "bioagilytix.com",
+   "hq": "Durham, North Carolina, USA",
+   "what": "Bioanalytical CRO for large molecules: PK, immunogenicity, biomarkers, plus CMC and GMP testing.",
+   "scale": "1,100+ staff",
+   "ceo": {
+    "name": "Davide Molho",
+    "title": "CEO"
+   },
+   "leaders": [
+    {
+     "name": "Dr Linda Robbie",
+     "title": "COO"
+    },
+    {
+     "name": "Maureen Marchek",
+     "title": "CFO"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "Durham, Boston, San Diego, Hamburg, Brisbane, Sydney, Melbourne",
+   "customers": "Pharma and biotech sponsors",
+   "sources": [
+    "https://www.bioagilytix.com/blog/leadership-group/senior-leadership/",
+    "https://www.bioagilytix.com"
+   ]
+  },
+  {
+   "name": "Pace Life Sciences",
+   "site": "pacelabs.com",
+   "hq": "Minneapolis, Minnesota, USA",
+   "what": "CDMO and GMP analytical testing for pharma, biopharma and gene therapy; parent also runs US environmental labs.",
+   "scale": "8 life-science sites; owned by Leonard Green and Aurora Capital",
+   "ceo": {
+    "name": "Ken Beyer",
+    "title": "President and CEO"
+   },
+   "leaders": [
+    {
+     "name": "Andy Fenny",
+     "title": "President, Pace Life Sciences"
+    },
+    {
+     "name": "Michael Hausman",
+     "title": "CFO"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "Puerto Rico, New Jersey, North Carolina, Pennsylvania",
+   "customers": "Pharma, biopharma and gene therapy companies",
+   "sources": [
+    "https://www.pacelabs.com/company/leadership-team/",
+    "https://www.pacelabs.com/sme-division/life-sciences/"
+   ]
+  },
+  {
+   "name": "Catalent",
+   "site": "catalent.com",
+   "hq": "Somerset, New Jersey, USA",
+   "what": "Global CDMO: development, biologics, drug delivery, clinical supply and analytical services. Owned by Novo Holdings since Dec 2024.",
+   "scale": "Nearly 40 sites",
+   "ceo": {
+    "name": "Alessandro Maselli",
+    "title": "President and CEO"
+   },
+   "leaders": [
+    {
+     "name": "Wetteny Joseph",
+     "title": "Group President, Pharma and Consumer Health"
+    },
+    {
+     "name": "David McErlane",
+     "title": "Group President, Biologics"
+    },
+    {
+     "name": "Matti Masanovich",
+     "title": "CFO"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [],
+    "note": null
+   },
+   "labs": "Nearly 40 sites across North America, Europe, Asia Pacific and South America",
+   "customers": "Pharma, biotech and consumer health companies",
+   "sources": [
+    "https://www.catalent.com/about-us/#our-leadership",
+    "https://www.catalent.com/news/novo-holdings-completes-acquisition-of-catalent"
+   ]
+  },
+  {
+   "name": "Curia",
+   "site": "curiaglobal.com",
+   "hq": "Albany, New York, USA",
+   "what": "CDMO (formerly AMRI): small-molecule APIs, biologics, sterile drug product, analytical testing.",
+   "scale": "~4,000 staff at 29 sites; Curia India revenue ₹276 crore (FY25)",
+   "ceo": null,
+   "leaders": [
+    {
+     "name": "Gerald Auer",
+     "title": "CFO, Office of the CEO (interim since Oct 2026)"
+    },
+    {
+     "name": "Brian Teets",
+     "title": "Chief Transformation Officer"
+    },
+    {
+     "name": "James Grabowski",
+     "title": "President, R&D"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Hyderabad (Genome Valley): Curia India, chemistry manufacturing and R&D",
+     "Hyderabad: global shared services centre"
+    ],
+    "note": "CEO Philip Macnabb left 30 Sep 2026; search under way"
+   },
+   "labs": "29 sites in the US, Europe and Asia",
+   "customers": "Pharma and biopharma",
+   "sources": [
+    "https://curiaglobal.com/about-us/news/curia-establishes-office-of-the-ceo/",
+    "https://curiaglobal.com/about-us/team/"
+   ]
+  },
+  {
+   "name": "Element Materials Technology",
+   "site": "element.com",
+   "hq": "London, UK",
+   "what": "TIC group selling its North American life-science testing arm to Eurofins and refocusing on aerospace, defense and industrial testing.",
+   "scale": "~$1.5bn revenue; 8,500+ staff; 270+ labs",
+   "ceo": {
+    "name": "Jo Wetz",
+    "title": "Group CEO"
+   },
+   "leaders": [
+    {
+     "name": "Rick Sluiters",
+     "title": "CEO, Aero, Space & Defense"
+    },
+    {
+     "name": "Matt Hopkinson",
+     "title": "CEO, Consumer & Industrials"
+    }
+   ],
+   "india": {
+    "head": null,
+    "sites": [
+     "Mumbai: metallurgical and materials lab"
+    ],
+    "note": "No pharma testing in India"
+   },
+   "labs": "270+ labs worldwide",
+   "customers": "Aerospace, defense, energy, industrial; biopharma until the sale",
+   "sources": [
+    "https://www.element.com/about-element/news/2026/07/29/element-materials-technology-announces-new-global-operating-model",
+    "https://www.businesswire.com/news/home/20260719989224/en/Eurofins-Agrees-to-Acquire-Element-Materials-Technologys-Life-Sciences-Testing-Services-Business-in-North-America"
+   ]
+  }
  ]
 }

@@ -853,3 +853,12 @@ details.track[open] summary::after{content:"Hide"}
 .rcard .latest a{font-family:var(--serif);font-size:15.5px;color:var(--ink);text-decoration:none}
 .rcard .latest a:hover{text-decoration:underline}
 .rsrc{font-size:12px;color:var(--mute);margin-top:auto}
+
+/* Today's brief, on the front page */
+.quick{list-style:none;margin:8px 0 14px;padding:0}
+.quick li{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:6px 0;border-top:1px solid var(--rule);font-size:14.5px;line-height:1.4}
+.quick li:first-child{border-top:0}
+.quick .q-k{font:700 11px/1.9 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.quick a{color:var(--ink);text-decoration:none;font-family:var(--serif);font-size:15.5px}
+.quick a:hover{text-decoration:underline}
+.quick .up{color:var(--up);font-weight:600}.quick .down{color:var(--down);font-weight:600}

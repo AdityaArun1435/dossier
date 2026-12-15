@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v34:";
+const CACHE_V = "v35:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -109,7 +109,7 @@ async function fetchDesk(id, force) {
   const hit = memo[k] || (() => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } })();
   // Only a complete, non-empty result is reused; anything that failed or came back empty is fetched again.
   if (!force && hit && Date.now() - hit.at < NEWS_TTL && !hit.failed && hit.groups.some(g => g.items.length)) return (memo[k] = hit);
-  const list = searches(id, { ...profile, newsroom: await loadNewsroom() });
+  const list = searches(id, { ...profile, newsroom: await loadNewsroom(), lines: await ownLines() });
   // Group searches by look-back window so each window is one request.
   const byDays = {};
   list.forEach(s => (byDays[s.days] = byDays[s.days] || []).push(s));
@@ -331,6 +331,12 @@ function boldNames(html) {
 // and whatever names are trending in today's top stories. Nothing here needs editing by hand.
 const ALWAYS = ["RBI", "SEBI", "Fed", "ECB", "G20", "WTO", "IMF", "OPEC", "NATO", "UN"];
 let newsroom = null, trending = [], VIP_RE = null, vipKey = "";
+// What the reader's own company does, line by line (from data/companies.json), so Your Industry covers all of it.
+async function ownLines() {
+  if (!coData) coData = await getJSON("/data/companies.json").catch(() => ({ companies: [] }));
+  const me = coProfile({ name: profile.company, site: siteFor(profile.company) || "" });
+  return (me && me.lines) || [];
+}
 async function loadNewsroom() {
   if (!newsroom) newsroom = await getJSON("/data/newsroom.json").catch(() => ({}));
   return newsroom;
@@ -481,7 +487,8 @@ PAGES.front = () => {
   return `<div class="front-grid"><div class="front-main">
   ${profile.sample ? `<p class="meta">You're viewing a sample profile<span class="sample-flag">Sample</span> <a href="#setup" class="linkbtn">Set up yours</a></p>` : ""}
   <div class="briefbar">
-    <p>${esc(greeting())}, ${esc(first(profile))}. Here is what is moving in ${esc(profile.industry)} today, ranked for you as ${esc(role(profile.lensRole).name)}.</p>
+    <p>${esc(greeting())}, ${esc(first(profile))}. Your brief for today:</p>
+    <ul class="quick" id="quick">${skeleton(3)}</ul>
     ${lenSeg()}
     <button class="btn block" data-act="brief">Brief me in ${esc(L.label.toLowerCase() === "deep dive" ? "depth" : L.label)}</button>
   </div>
@@ -493,7 +500,6 @@ PAGES.front = () => {
   <div class="section-title"><h3>Tools</h3><a href="#desks">All desks →</a></div>
   <div class="actions">
     <a class="act" href="#prep"><span class="kicker">Meeting Prep</span><b>Brief me before a meeting</b><small>One page on any company or person.</small></a>
-    <a class="act" href="#week"><span class="kicker">Week Ahead</span><b>What is coming up</b><small>Rate decisions, results, deadlines.</small></a>
     <button class="act" data-act="compare"><span class="kicker">Rivals</span><b>How do we compare?</b><small>${esc(profile.company)} vs your competitors.</small></button>
     <a class="act" href="#group"><span class="kicker">Group Brief</span><b>For the WhatsApp group</b><small>A short brief ready to forward.</small></a>
   </div>
@@ -503,7 +509,7 @@ PAGES.front = () => {
     <div class="sc"><h3>Latest</h3><ol class="latest-rail" id="sLatest">${skeleton(4)}</ol></div>
     <div class="sc"><h3>Markets</h3><div id="sMk">${skeleton(3)}</div></div>
     ${rivalTickerList().length ? `<div class="sc"><h3>Your rivals today</h3><div id="sRiv">${skeleton(4)}</div><p class="meta" id="sRivT"></p></div>` : ""}
-    <div class="sc"><h3>Coming up</h3><div id="sCal">${skeleton(2)}</div><a class="sc-more" href="#week">Week ahead →</a></div>
+    <div class="sc"><h3>Coming up</h3><div id="sCal">${skeleton(2)}</div><a class="sc-more" href="#rates">Rates Board →</a></div>
   </aside></div>`;
 };
 
@@ -517,7 +523,7 @@ const picSite = it => (it.company && it.ci != null ? (watchList()[it.ci] || {}).
 const pic = (it, cls) => {
   const site = picSite(it), fb = `<span class="pic-fb">${site ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(site)}&sz=128" alt="" width="48" height="48" loading="lazy" onerror="this.remove()">` : ""}<b>${esc(it.source || "")}</b></span>`;
   const bad = "this.parentNode.classList.add('nopic');this.remove()";
-  return /^https:\/\//.test(it.link || "") ? `<span class="pic ${cls}">${fb}<img class="pic-img" src="/api/img?u=${encodeURIComponent(it.link)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth<300||this.naturalWidth/this.naturalHeight<1.25||this.naturalWidth/this.naturalHeight>2.6){${bad}}" onerror="${bad}"></span>` : `<span class="pic ${cls} nopic">${fb}</span>`;
+  return /^https:\/\//.test(it.link || "") ? `<span class="pic ${cls}">${fb}<img class="pic-img" src="/api/img?u=${encodeURIComponent(it.link)}&t=${encodeURIComponent(W.cleanTitle(it.title).slice(0, 150))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth<300||this.naturalWidth/this.naturalHeight<1.25||this.naturalWidth/this.naturalHeight>2.6){${bad}}" onerror="${bad}"></span>` : `<span class="pic ${cls} nopic">${fb}</span>`;
 };
 const CUR = { AUD: "A$", USD: "$", EUR: "€", INR: "₹", GBP: "£", CHF: "CHF ", HKD: "HK$", CNY: "¥", JPY: "¥", SGD: "S$", CAD: "C$" };
 const priceTxt = q => /^\^/.test(q.symbol || "") ? fmt(q.price) : q.currency === "GBp" ? `${fmt(q.price, 0)}p` : `${CUR[q.currency] || ""}${fmt(q.price)}`;
@@ -606,6 +612,28 @@ async function fillFront(force) {
   trending = findTrending(frontCache);
   frontSecs = secs; frontFilter = "";
   renderFront();
+  fillQuick(secs);
+}
+// A few lines, no more: what the rivals did, what moved in the market, what happened in the industry, what's next.
+async function fillQuick(secs) {
+  const box = $("quick"); if (!box) return;
+  const recent = 3 * 864e5, get = id => ((secs.find(x => x.id === id) || {}).items || []).filter(i => Date.now() - (i.time || 0) < recent);
+  const riv = get("rivals").sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 2), ind = get("industry").slice(0, 2);
+  const tick = rivalTickerList(), me = profile.company_ticker;
+  const [qs, r] = await Promise.all([fetchQuotes([...new Set([...(me ? [me] : []), ...tick.map(x => x[0])])]).catch(() => []), getJSON("/data/rates.json").catch(() => null)]);
+  if (!$("quick")) return;
+  const line = (k, html) => `<li><b class="q-k">${k}</b><span>${html}</span></li>`, hl = it => `<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a>`;
+  const mine = qs.find(q => q.symbol === me), others = qs.filter(q => q.symbol !== me && q.pct != null).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+  const pc = q => `<span class="${q.pct >= 0 ? "up" : "down"}">${q.pct >= 0 ? "+" : "−"}${fmt(Math.abs(q.pct))}%</span>`;
+  const nm = q => esc(((tick.find(x => x[0] === q.symbol) || [])[1]) || q.symbol);
+  const today = Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  const next = r && r.banks.map(b => ({ b, t: nextDate(b.next) })).filter(x => x.t != null && x.t >= today).sort((a, b) => a.t - b.t)[0];
+  box.innerHTML = [
+    riv.length ? line("Rivals", riv.map(hl).join("; ")) : "",
+    mine || others.length ? line("Shares", `${mine ? `${esc(profile.company)} ${pc(mine)} today` : ""}${mine && others.length ? "; " : ""}${others.length ? `biggest rival move: ${nm(others[0])} ${pc(others[0])}` : ""}.`) : "",
+    ind.length ? line("Industry", ind.map(hl).join("; ")) : "",
+    next ? line("Next", `${esc(next.b.short)} rate decision ${esc(shortDate(next.b.next))}; now ${esc(next.b.rate)}.`) : ""
+  ].join("") || `<li class="meta">Quiet so far today.</li>`;
 }
 // Front page, built the way the big news sites do it: a trending bar, one lead story with its other coverage,
 // sections with a featured story and a grid below, and a "Latest" rail with times.
@@ -717,8 +745,7 @@ const TOOLS = [
   ["world", "Geography", "World Map", "Tap a region for its news, markets and a briefing."],
   ["deals", "M&A", "Deals & Valuations", "This week's biggest acquisitions and funding rounds, by size."],
   ["expansion", "Expansion", "Expansions & GCCs", "New GCCs, offices, plants and data centres, and where they're going."],
-  ["reports", "Reports", "Board, CFO, Expansion, M&A, Talent", "Ready-made reports from today's data, with charts."],
-  ["week", "Calendar", "Week Ahead", "Dates that will move your week."]
+  ["reports", "Reports", "Board, CFO, Expansion, M&A, Talent", "Ready-made reports from today's data, with charts."]
 ];
 
 function deskPage(id) {
@@ -1171,13 +1198,12 @@ async function fillRates() {
         return `<article class="rcard r-${esc(b.dir)}">
           <header><span class="rflag" aria-hidden="true">${FLAG[b.id] || ""}</span><div><b>${esc(b.short)}</b><small>${esc(b.bank)}</small></div><span class="tag ${b.dir === "up" ? "t-up" : b.dir === "down" ? "t-down" : "t-flat"}">${b.dir === "up" ? "▲ Raised" : b.dir === "down" ? "▼ Cut" : "■ On hold"}</span></header>
           <div class="rbig">${esc(b.rate)}<small>${esc(b.measure)}</small></div>
-          <div class="rbar" aria-hidden="true"><i style="width:${(v / top * 100).toFixed(0)}%"></i></div>
           <dl><div><dt>Last move</dt><dd>${esc(b.last)}</dd></div><div><dt>Next decision</dt><dd>${esc(b.next)}${d != null && d >= 0 ? ` <span class="${d <= 7 ? "tnew" : "meta"}">· ${esc(inTxt(d))}</span>` : ""}</dd></div></dl>
           <p class="rstance"><span class="meta">Stance</span> ${esc(b.stance)}</p>
           <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p>
           <a class="rsrc" href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)} ↗</a>
         </article>`; }).join("")}</div>
-      <p class="meta" style="margin-top:12px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))} against each central bank's own release. Bars compare each policy rate with the highest one here.</p>`;
+      <p class="meta" style="margin-top:12px">Rates checked ${esc(new Date(ratesData.updated + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))} against each central bank's own release.</p>`;
     const qs = banks.map(b => `q=${encodeURIComponent(b.news)}`).join("&");
     // A bank's latest headline has to name that bank; market wraps and week-ahead previews that only mention it are skipped.
     newsJSON(`/api/news?${qs}&days=14&n=10`).then(d => banks.forEach(b => {

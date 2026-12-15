@@ -8,7 +8,9 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 async function get(url, opts = {}, ms = 6000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
-  try { return await fetch(url, { ...opts, headers: { "User-Agent": UA, "Accept-Language": "en", ...(opts.headers || {}) }, signal: ctrl.signal, redirect: "follow" }); }
+  // Full browser headers: some publishers turn away requests that don't look like a browser.
+  const H = { "User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8", "Accept-Language": "en-IN,en;q=0.9", "Upgrade-Insecure-Requests": "1", "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none" };
+  try { return await fetch(url, { ...opts, headers: { ...H, ...(opts.headers || {}) }, signal: ctrl.signal, redirect: "follow" }); }
   finally { clearTimeout(t); }
 }
 
@@ -65,21 +67,50 @@ export function pickImage(html, base) {
   return "";
 }
 
+// The JSON-LD "image" many news sites publish, for pages whose og:image is missing or a logo.
+export function ldImage(html, base) {
+  for (const m of String(html).matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const walk = o => { if (!o || typeof o !== "object") return ""; if (Array.isArray(o)) { for (const x of o) { const r = walk(x); if (r) return r; } return ""; }
+        const im = o.image || o.thumbnailUrl; const u = typeof im === "string" ? im : Array.isArray(im) ? (typeof im[0] === "string" ? im[0] : im[0] && im[0].url) : im && im.url;
+        if (u && !/logo/i.test(u)) return u; return walk(o["@graph"]); };
+      const u = walk(JSON.parse(m[1])); if (u) { const x = new URL(u, base).href; if (publicHttps(x)) return x; }
+    } catch {}
+  }
+  return "";
+}
+// Last resort: Bing News carries a picture for most stories, even from publishers that block us. Matched by headline.
+export function bingImage(xml) {
+  const m = String(xml).match(/<News:Image>([^<]+)<\/News:Image>/i) || String(xml).match(/<enclosure[^>]+url="([^"]+)"/i);
+  if (!m) return "";
+  const u = m[1].replace(/&amp;/g, "&").replace(/^http:/, "https:");
+  return publicHttps(u) ? (/bing\.(com|net)\/th/.test(u) ? `${u}${u.includes("?") ? "&" : "?"}w=800&h=450&c=7` : u) : "";
+}
+async function fromBing(title) {
+  const t = String(title || "").replace(/\s+[-|–]\s+[^-|–]{2,40}$/, "").slice(0, 150);
+  if (t.length < 12) return "";
+  const r = await get(`https://www.bing.com/news/search?q=${encodeURIComponent(`"${t}"`)}&format=rss`, { headers: { Accept: "application/rss+xml,text/xml" } }).catch(() => null);
+  return r && r.ok ? bingImage(await r.text()) : "";
+}
+
 export default async function handler(req, res) {
-  const u = String(req.query.u || "");
+  const u = String(req.query.u || ""), title = String(req.query.t || "");
   const miss = (s = 404) => { res.setHeader("Cache-Control", "public, s-maxage=3600"); return res.status(s).end(); };
+  const send = img => { res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=86400"); res.setHeader("Location", img); return res.status(302).end(); };
   if (!publicHttps(u)) return miss(400);
   try {
     let page = u;
     if (/^https:\/\/news\.google\.com\//.test(u)) page = await resolveGoogle(u);
-    if (!page || !publicHttps(page)) return miss();
-    const r = await get(page);
-    if (!r.ok || !/html/i.test(r.headers.get("content-type") || "")) return miss();
-    const img = pickImage(await r.text(), r.url || page);
-    if (!img) return miss();
-    // Pictures of a story don't change: keep the answer at the edge for a day.
-    res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=86400");
-    res.setHeader("Location", img);
-    return res.status(302).end();
+    if (page && publicHttps(page)) {
+      const r = await get(page).catch(() => null);
+      if (r && r.ok && /html/i.test(r.headers.get("content-type") || "")) {
+        const html = await r.text(), base = r.url || page;
+        const img = pickImage(html, base) || ldImage(html, base);
+        // Pictures of a story don't change: keep the answer at the edge for a day.
+        if (img) return send(img);
+      }
+    }
+    const b = await fromBing(title);
+    return b ? send(b) : miss();
   } catch { return miss(); }
 }

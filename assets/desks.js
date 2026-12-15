@@ -120,6 +120,14 @@ export function searches(id, p) {
         { q: `${country} (appoints OR appointed) (CEO OR "managing director" OR CFO OR chairman)`, days: 7, label: `Top appointments in ${country}`, must: "lead" }];
     }
     case "industry": {
+      // When we know what the reader's company actually does, each line of business gets its own section.
+      if (p.lines && p.lines.length) {
+        const g = guard(p), any = `(${p.lines.slice(0, 2).map(l => `(${l.q})`).join(" OR ")})`;
+        return [...p.lines.map(l => ({ q: l.q, days: 10, label: l.label, must: "topic", ...g })),
+          { q: `${any} India`, days: 10, label: `In ${country}`, must: "topic", ...g },
+          { q: `${any} (acquires OR acquisition OR merger OR stake)`, days: 21, label: "Deals in your lines", must: "deal", ...g },
+          { q: `${any} (USFDA OR CDSCO OR FSSAI OR regulator OR "warning letter" OR accreditation OR guidelines)`, days: 21, label: "Rules & regulation", must: "topic", ...g }];
+      }
       // Global by default: the reader's rivals and customers are worldwide. One search is kept local.
       const words = industryWords(p), g = { ...guard(p), field: words };
       const qs = industryQueries(p), any = `(${qs.slice(0, 4).join(" OR ")})`;
@@ -189,7 +197,20 @@ export function toolSearches(id, p) {
     { q: "H-1B visa", days: 7, label: "Visas & mobility", must: "talent" },
     { q: "salary hike 2027 India", days: 14, label: "Pay & attrition", must: "talent" },
     { q: `"${ind}" talent shortage India`, days: 14, label: `Talent in ${ind}`, must: "talent" }];
-  if (id === "expansion") return [
+  if (id === "expansion") {
+    // Your field first: rivals opening labs or sites, and expansions across the reader's own lines of business.
+    const rivals = [...new Set([...(p.watch || []).map(c => String(c.name || "").split("/")[0].trim()), ...(p.competitors || [])].filter(Boolean))];
+    const EXPQ = '(expands OR expansion OR "new lab" OR "new laboratory" OR "new facility" OR opens OR inaugurates OR acquires OR invests OR "new site")';
+    const chunk = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) : o.push([x]), o), []);
+    const lines = (p.lines && p.lines.length ? p.lines.map(l => l.q) : industryQueries(p).slice(0, 4));
+    return [
+      ...chunk(rivals, 6).map(c => ({ q: `(${c.map(n => `"${n}"`).join(" OR ")}) ${EXPQ}`, days: 30, label: "At your rivals", must: "anyexp", names: c })),
+      ...lines.slice(0, 5).map(q => ({ q: `(${q}) ${EXPQ}`, days: 21, label: "In your industry", must: "exp" })),
+      ...EXPANSION_BASE(ind)];
+  }
+  return [];
+}
+const EXPANSION_BASE = ind => [
     { q: '"global capability centre" India', days: 14, label: "GCC launches", must: "exp" },
     { q: "GCC India opens", days: 14, label: "GCC launches", must: "exp" },
     { q: "opens new office India", days: 14, label: "New offices & campuses", must: "exp" },
@@ -197,8 +218,6 @@ export function toolSearches(id, p) {
     { q: "data centre India investment", days: 14, label: "Data centres", must: "exp" },
     { q: `"${ind}" expands`, days: 14, label: `Expansion in ${ind}`, must: "exp" },
     { q: "Indian company expands overseas", days: 14, label: "Indian firms going global", must: "exp" }];
-  return [];
-}
 
 // Deal size from a headline, in US dollars. fx: { INR, EUR, GBP } units of currency per USD.
 export function dealValue(title, fx = {}) {
@@ -282,6 +301,7 @@ export function keep(must, title, name, ctx, g = {}) {
   if (must === "fund") return FUND.test(t);
   if (must === "talent") return TALENT.test(t);
   if (must === "exp") return EXP.test(t) && !/\b(share price|stock|ipo)\b/i.test(t);
+  if (must === "anyexp") return EXP.test(t) && !/\b(share price|stock|ipo)\b/i.test(t) && (g.names || []).some(n => nameIn(t, n));
   if (must === "topic") return !offTopic(t, g.allow);
   const exact = g.full && g.full.length > 3 && lt.includes(g.full.toLowerCase());
   // Multi-word names ("Eurofins Scientific") are distinctive; one-word names also have to avoid off-topic stories.
