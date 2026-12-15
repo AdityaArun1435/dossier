@@ -4,8 +4,13 @@
 import { resolveGoogle, publicHttps } from "./img.js";
 
 export default async function handler(req, res) {
-  const u = String(req.query.u || "");
-  if (!/^https:\/\/news\.google\.com\/(rss\/)?articles\/[A-Za-z0-9_-]+/.test(u)) return res.status(400).end();
+  let u = "";
+  try {
+    const x = new URL(String(req.query.u || ""));
+    const m = x.pathname.match(/^\/(rss\/)?articles\/([A-Za-z0-9_-]+)\/?$/);
+    if (x.protocol !== "https:" || x.hostname !== "news.google.com" || !m) throw new Error("bad");
+    u = `https://news.google.com/rss/articles/${m[2]}${x.searchParams.get("oc") ? "?oc=5" : ""}`;
+  } catch { return res.status(400).end(); }
   let to = "";
   try { to = await resolveGoogle(u); } catch {}
   if (to && publicHttps(to)) {

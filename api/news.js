@@ -22,7 +22,10 @@ async function fetchTry(q, days, n, all, own) {
     const r = await fetch(url, { headers: { "User-Agent": UA }, signal: ctrl.signal });
     if (!r.ok) return { q, items: [], error: `upstream ${r.status}` };
     // Google sometimes ignores "when:" on grouped searches and returns years-old stories; enforce the window here.
-    return { q, items: parseRss(await r.text(), n, { trustedOnly: !all, own, since: Date.now() - (days + 1) * 864e5 }) };
+    const xml = await r.text();
+    // Google sometimes answers with a consent or captcha page: treat that as a failure so it isn't cached.
+    if (!/<rss|<feed|<channel/i.test(xml.slice(0, 2000))) return { q, items: [], error: "not a feed" };
+    return { q, items: parseRss(xml, n, { trustedOnly: !all, own, since: Date.now() - (days + 1) * 864e5 }) };
   } catch (e) {
     return { q, items: [], error: e.name === "AbortError" ? "timeout" : "fetch failed" };
   } finally {

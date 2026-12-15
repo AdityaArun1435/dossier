@@ -54,5 +54,30 @@ test("team: setup size and names are checked", async () => {
   const T = makeTeams(memoryStore());
   await assert.rejects(T.create({ name: "", me: "A", profile: setup }), { status: 400 });
   const a = await T.create({ name: "  <b>Team</b> ", me: "A", profile: setup });
-  assert.equal(a.team.name, "b Team /b");
+  assert.equal(a.team.name, "Team");
+});
+
+test("team: making a new link checks the token before writing anything", async () => {
+  const store = memoryStore(), T = makeTeams(store);
+  const a = await T.create({ name: "Team", me: "A", profile: setup });
+  const before = store._map.size;
+  await assert.rejects(T.newlink({ teamId: a.team.id, memberId: "nobody", token: "x" }), { status: 403 });
+  await assert.rejects(T.newlink({ teamId: "Z".repeat(500) }), { status: 400 });
+  assert.equal(store._map.size, before, "nothing written for a refused request");
+});
+test("team: a save based on an old version is refused with the newer setup, so the app can merge", async () => {
+  const T = makeTeams(memoryStore());
+  const a = await T.create({ name: "Team", me: "A", profile: setup });
+  const b = await T.join({ code: a.team.invite, me: "B" });
+  const base = b.team.rev;
+  await T.save({ teamId: a.team.id, memberId: a.member.id, token: a.member.token, base, profile: { ...setup, city: "Pune" } });
+  const err = await T.save({ teamId: b.team.id, memberId: b.member.id, token: b.member.token, base, profile: { ...setup, city: "Delhi" } }).catch(e => e);
+  assert.equal(err.status, 409); assert.equal(err.team.profile.city, "Pune");
+});
+test("team: when the last person leaves, the old invite link stops working", async () => {
+  const T = makeTeams(memoryStore());
+  const a = await T.create({ name: "Team", me: "A", profile: setup });
+  await T.leave({ teamId: a.team.id, memberId: a.member.id, token: a.member.token });
+  await assert.rejects(T.join({ code: a.team.invite, me: "Intruder" }), { status: 404 });
+  assert.throws(() => teamProfile(["x"]), { status: 400 });
 });

@@ -1,13 +1,13 @@
 // Dossier app: routing, rendering, live news and markets, and handing prompts to the reader's AI.
 import { KEY, PREFS, FIELDS, SAMPLE, normalise, missing, parseCard, setupPrompt, initials, parsePeople } from "./profile.js";
 import { PROVIDERS, target } from "./providers.js";
-import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf, guard, PRIORITY, LEGACY } from "./desks.js";
+import { DESKS, searches, MARKETS, keep, REGIONS, dealValue, cityOf, guard, PRIORITY, LEGACY, industryWords, fieldHit } from "./desks.js";
 import { ROLES, role, frontMix } from "./roles.js";
 import * as P from "./prompts.js";
 import * as LAB from "./lab.js";
 import * as W from "./watch.js";
 import { COMPANIES } from "./companies.js";
-import { clusterItems, storyWords } from "./cluster.js";
+import { clusterItems, storyWords, sameStory } from "./cluster.js";
 const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india|the|and)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 // ---------- small helpers ----------
@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v36:";
+const CACHE_V = "v38:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -1308,12 +1308,21 @@ async function getFx() {
   return (fx = { INR: p("INR=X") || 90, EUR: p("EURUSD=X") ? 1 / p("EURUSD=X") : 0.9, GBP: p("GBPUSD=X") ? 1 / p("GBPUSD=X") : 0.78 });
 }
 // One row per deal: many outlets report the same deal at the same size.
+// One row per deal: the same deal reported at slightly different values ("$11.2B", "$10B in talks") counts once.
 function uniqDeals(list) {
-  const seen = new Set();
-  return list.sort((a, b) => b.usd - a.usd || (b.time || 0) - (a.time || 0)).filter(x => {
-    const k = Number(x.usd).toPrecision(3); if (seen.has(k)) return false; seen.add(k); return true;
+  const out = [];
+  list.sort((a, b) => b.usd - a.usd || (b.time || 0) - (a.time || 0)).forEach(x => {
+    const dup = out.find(o => sameStory(o.title, x.title) || (Math.abs(o.usd - x.usd) / Math.max(o.usd, x.usd) < 0.2 && [...storyWords(o.title)].filter(w => storyWords(x.title).has(w)).length >= 2));
+    if (dup) { dup.more = [...(dup.more || []), { source: x.source, link: x.link, time: x.time }]; return; }
+    out.push({ ...x });
   });
+  return out;
 }
+// What kind of deal a headline describes.
+const DEAL_KIND = [[/\b(talks|considering|weighs|explor\w*|plans? to|nears?|in race|bid for|offer for|eyes)\b/i, "In talks"], [/\b(ipo|listing|lists)\b/i, "IPO"],
+  [/\b(raises?|raised|funding|series [a-h]|seed round|investment from)\b/i, "Funding"], [/\bmerg\w*\b/i, "Merger"], [/\b(stake|minority)\b/i, "Stake"], [/\b(acquir\w*|buy|buys|bought|takeover|to purchase)\b/i, "Acquisition"]];
+const dealKind = t => (DEAL_KIND.find(([re]) => re.test(t)) || [, "Deal"])[1];
+const INDIA_RE = /\b(india|indian|crore|lakh|rs\.?|₹|sebi|nse|bse|mumbai|bengaluru|bangalore|delhi|hyderabad|chennai|pune|gurugram|noida|ahmedabad|kolkata|tata|reliance|adani|infosys|wipro|mahindra)\b/i;
 const usd = v => v >= 1e9 ? `$${fmt(v / 1e9, 1)}B` : v >= 1e6 ? `$${fmt(v / 1e6, 0)}M` : `$${fmt(v / 1e3, 0)}K`;
 
 PAGES.deals = () => `
@@ -1324,19 +1333,42 @@ PAGES.deals = () => `
   <div id="dealsBox">${skeleton(8)}</div>
   <p class="note">Sizes are taken from headlines and converted at today's exchange rates. A headline can quote a total deal value or a stake value; open the story to confirm.</p>${foot()}`;
 
+let dealRows = [], dealFilter = "all";
 async function fillDeals(force) {
   const box = $("dealsBox"); if (!box) return;
   try {
     const [res, f] = await Promise.all([fetchDesk("deals", force), getFx()]);
     deskCache.deals = res;
-    const all = deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) }));
-    const sized = uniqDeals(all.filter(x => x.usd)).slice(0, 10);
-    const max = sized.length ? sized[0].usd : 1;
-    box.innerHTML = (sized.length ? `<div class="section-title"><h3>Biggest this week</h3></div>
-      <ol class="hbars">${sized.map(x => { const i = reg(x); return `<li><div class="hb-t"><a href="${esc(safeUrl(x.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(x.title)))}</a><span class="meta">${esc(x.source)} · ${esc(timeAgo(x.time))}</span></div>
-        <div class="hb-b"><i style="width:${Math.max(4, (x.usd / max) * 100)}%"></i><b>${usd(x.usd)}</b><button class="why" data-act="story" data-i="${i}">For me →</button></div></li>`; }).join("")}</ol>` : "") +
-      res.groups.filter(g => g.items.length).map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div>${g.items.length ? `<ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3, isWide() && k === 0)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}` : `<p class="empty">Nothing new this week.</p>`}`).join("");
+    const words = industryWords(profile), rivals = watchList().flatMap(c => W.names(c));
+    dealRows = uniqDeals(deskItems(res).map(it => ({ ...it, usd: dealValue(it.title, f) })).filter(x => x.usd)).map(x => {
+      const t = W.cleanTitle(x.title), rival = rivals.find(n => new RegExp(`(^|[^\\w])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "i").test(t));
+      return { ...x, kind: dealKind(t), india: INDIA_RE.test(t), mine: rival ? `Rival: ${rival}` : fieldHit(t, words) ? "Your field" : "" };
+    });
+    renderDeals(res);
   } catch { box.innerHTML = `<p class="empty">Couldn't load deals right now.</p>`; }
+}
+// A deal tracker like the ones on deal desks: the week in numbers, filters, then one line per deal.
+function renderDeals(res) {
+  const box = $("dealsBox"); if (!box) return;
+  res = res || deskCache.deals;
+  const pick = { all: () => true, india: d => d.india, global: d => !d.india, mine: d => !!d.mine, funding: d => d.kind === "Funding" || d.kind === "IPO", ma: d => ["Acquisition", "Merger", "Stake"].includes(d.kind) }[dealFilter] || (() => true);
+  const rows = dealRows.filter(pick), total = arr => arr.reduce((s, d) => s + (d.kind === "In talks" ? 0 : d.usd), 0);
+  const india = dealRows.filter(d => d.india), mine = dealRows.filter(d => d.mine), top = dealRows[0];
+  const stat = (k, v, sub) => `<div class="dstat"><span class="kicker">${k}</span><b>${v}</b><small>${sub}</small></div>`;
+  const chip = (id, l, n) => `<button data-act="dealf" data-f="${id}" aria-pressed="${dealFilter === id}">${l}${n != null ? ` <small>${n}</small>` : ""}</button>`;
+  box.innerHTML = (dealRows.length ? `<div class="dstats">
+      ${stat("This week", usd(total(dealRows)), `${dealRows.length} deals with a disclosed value`)}
+      ${stat("Biggest", top ? usd(top.usd) : "–", top ? esc(W.cleanTitle(top.title)).slice(0, 70) + (W.cleanTitle(top.title).length > 70 ? "…" : "") : "")}
+      ${stat("In India", usd(total(india)), `${india.length} deals`)}
+      ${stat("Your field", String(mine.length), mine.length ? "deals involving your rivals or industry" : "none this week")}
+    </div>
+    <div class="seg dseg" role="group" aria-label="Show">${chip("all", "All", dealRows.length)}${chip("mine", "Your field", mine.length)}${chip("india", "India", india.length)}${chip("global", "Global", dealRows.length - india.length)}${chip("ma", "M&amp;A")}${chip("funding", "Funding &amp; IPOs")}</div>
+    ${rows.length ? `<ol class="dlist">${rows.slice(0, 20).map(d => { const i = reg(d); return `<li class="${d.mine ? "dmine" : ""}">
+      <div class="dval"><b>${usd(d.usd)}</b><span class="dk dk-${esc(d.kind.toLowerCase().replace(/\W/g, ""))}">${esc(d.kind)}</span></div>
+      <div class="dbody"><a href="${esc(safeUrl(d.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(d.title)))}</a>
+        <div class="dmeta">${d.mine ? `<span class="tag t-mine">${esc(d.mine)}</span>` : ""}<span class="tag">${d.india ? "India" : "Global"}</span><span class="meta">${esc(d.source)} · <span class="${Date.now() - (d.time || 0) < 36e5 ? "tnew" : ""}">${esc(timeAgo(d.time))}</span>${(d.more || []).length ? ` · also ${d.more.length} more report${d.more.length > 1 ? "s" : ""}` : ""}</span></div></div>
+      <button class="why" data-act="story" data-i="${i}">${team ? "For us" : "For me"} →</button></li>`; }).join("")}</ol>` : `<p class="empty">No deals in this filter this week.</p>`}` : "")
+    + res.groups.filter(g => g.items.length).map(g => `<div class="section-title"><h3>${esc(g.label)}</h3></div><ul class="stories">${g.items.slice(0, 8).map((it, k) => storyLi(it, false, k >= 3, isWide() && k === 0)).join("")}</ul>${Math.min(g.items.length, 8) > 3 ? `<button class="linkbtn" data-act="more">Show ${Math.min(g.items.length, 8) - 3} more</button>` : ""}`).join("");
 }
 
 // ---------- expansions & GCCs ----------
@@ -1585,8 +1617,10 @@ PAGES.join = () => `<div class="joinbox" id="joinBox">${skeleton(4)}</div>`;
 async function fillJoin() {
   const box = $("joinBox"); if (!box) return;
   try {
+    if (team && team.invite === joinCode) { box.innerHTML = `<div class="kicker">Invite</div><h2>You're already in ${esc(team.name)}</h2><p class="lede">This is your team's own invite link.</p><a class="btn" href="#front">Go to your Dossier</a>`; document.title = `Dossier · ${team.name}`; return; }
     const i = await teamApi("info", { code: joinCode });
     if (!$("joinBox")) return;
+    document.title = `Dossier · Join ${i.name}`;
     box.innerHTML = `<div class="kicker">You're invited</div><h2>Join ${esc(i.name)}</h2>
       <p class="lede">${esc(i.by)} uses Dossier for ${esc(i.company || "the business")} and invited you to see the same thing: the same rivals, news, profiles and briefs. ${i.count > 1 ? `${i.count} people are in this team.` : ""}</p>
       <label class="f" for="joinName">Your name</label><input class="in" id="joinName" value="${esc((profile && profile.name) || "")}" autocomplete="name" placeholder="e.g. Priya Sharma">
@@ -1595,7 +1629,7 @@ async function fillJoin() {
       <div class="err" id="joinErr" role="alert"></div>`;
   } catch (e) {
     if (!$("joinBox")) return;
-    box.innerHTML = `<div class="kicker">Invite</div><h2>This link doesn't work</h2><p class="lede">${esc(e.off ? "Team sharing isn't switched on yet. Ask the person who sent it." : e.message)}</p><a class="btn" href="#${profile ? "front" : "setup"}">${profile ? "Back to your Dossier" : "Set up your own Dossier"}</a>`;
+    box.innerHTML = `<div class="kicker">Invite</div><h2>This link doesn't work</h2><p class="lede">${esc(e.off ? "Team sharing isn't switched on yet. Ask the person who sent it." : /fetch/i.test(e.message) ? "No connection. Check your internet and open the link again." : e.message)}</p><a class="btn" href="#${profile ? "front" : "setup"}">${profile ? "Back to your Dossier" : "Set up your own Dossier"}</a>`;
   }
 }
 PAGES.copy = () => {
@@ -1963,13 +1997,13 @@ let team = load(TEAMK, null), teamOn = null, teamSaveT = null, teamSaveP = null;
 async function teamApi(action, body = {}) {
   const r = await fetch("/api/team", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...body }) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(d.error || "Couldn't reach team storage."); e.status = r.status; e.off = d.off; throw e; }
+  if (!r.ok) { const e = new Error(d.error || "Couldn't reach team storage."); e.status = r.status; e.off = d.off; e.team = d.team; throw e; }
   return d;
 }
 const teamAuth = () => ({ teamId: team.teamId, memberId: team.memberId, token: team.token });
-async function teamEnabled() { if (teamOn == null) teamOn = await teamApi("status").then(d => !!d.enabled).catch(() => false); return teamOn; }
+async function teamEnabled() { if (teamOn == null) { const v = await teamApi("status").then(d => !!d.enabled).catch(() => null); if (v == null) return false; teamOn = v; } return teamOn; }
 function keepTeam(t) {
-  team = { ...team, name: t.name, invite: t.invite, members: t.members, updatedAt: t.updatedAt, updatedBy: t.updatedBy };
+  team = { ...team, name: t.name, invite: t.invite, members: t.members, rev: t.rev || 0, updatedAt: t.updatedAt, updatedBy: t.updatedBy, base: team.base || t.profile };
   store(TEAMK, team);
 }
 // The team's setup, with this person's own name and title on top.
@@ -1977,33 +2011,94 @@ function applyTeamProfile(tp) {
   const p = normalise({ ...tp, name: team.me, role: (profile && profile.role) || team.role || "Team member", lensRole: "team" });
   setProfile(p, false);
 }
+// Is the person typing into a form right now? Then a background update mustn't redraw the page under them.
+const busyTyping = () => { const a = document.activeElement; return !!(a && a.closest && a.closest("form, .sheet") && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); };
 async function syncTeam(quiet) {
   if (!team) return;
+  if (load(PENDK, null)) await flushTeam();
   try {
     const { team: t } = await teamApi("get", teamAuth());
-    const changed = t.updatedAt !== team.updatedAt;
+    if (teamSaveT || load(PENDK, null)) return; // our own change is on its way; take theirs after it lands
+    const changed = (t.rev || 0) !== (team.rev || 0) || t.updatedAt !== team.updatedAt;
+    const people = (team.members || []).map(m => m.id).join() !== (t.members || []).map(m => m.id).join();
     keepTeam(t);
-    if (changed && !teamSaveT) { applyTeamProfile(t.profile); if (!quiet) toast(`Updated by ${t.updatedBy}.`); go(); }
-    else renderSide();
+    if (changed) { team.base = t.profile; store(TEAMK, team); applyTeamProfile(t.profile); if (!quiet) toast(`Updated by ${t.updatedBy}.`); }
+    if ((changed || people) && !busyTyping()) go(); else renderSide();
   } catch (e) {
     if (e.status === 403 || e.status === 404) leftTeam(e.message);
   }
 }
+// Leave the team on this phone only (used when someone sets up a fresh profile of their own while in a team).
+function quitTeamLocally() {
+  if (!team) return;
+  teamApi("leave", teamAuth()).catch(() => {});
+  team = null; try { localStorage.removeItem(TEAMK); localStorage.removeItem(OWNK); localStorage.removeItem(PENDK); } catch {}
+}
 function leftTeam(msg) {
   const own = load(OWNK, null);
-  team = null; try { localStorage.removeItem(TEAMK); localStorage.removeItem(OWNK); } catch {}
+  team = null; try { localStorage.removeItem(TEAMK); localStorage.removeItem(OWNK); localStorage.removeItem(PENDK); } catch {}
   if (own) setProfile(normalise(own), false); else { profile = null; try { localStorage.removeItem(KEY); } catch {} }
   toast(msg || "You've left the team.", 4200); nav(profile ? "#front" : "#setup");
 }
-// Changes are sent a moment after the last edit, so several quick edits go as one.
-function pushTeam(p) {
-  teamSaveP = p; clearTimeout(teamSaveT);
-  teamSaveT = setTimeout(async () => {
-    const send = teamSaveP; teamSaveT = null;
-    try { const { team: t } = await teamApi("save", { ...teamAuth(), profile: send }); keepTeam(t); toast(`Saved for everyone in ${t.name}.`); }
-    catch (e) { if (e.status === 403 || e.status === 404) leftTeam(e.message); else toast("Couldn't save for the team. Check your connection and try again.", 4200); }
-  }, 700);
+// Merge my edit into a setup someone else saved meanwhile: fields I changed win; for lists (rivals, regions...)
+// my additions and removals are applied on top of theirs, so neither person's change is lost.
+function mergeSetup(base, mine, theirs) {
+  const out = { ...theirs }, keyOf = x => typeof x === "object" && x ? String(x.name || JSON.stringify(x)).toLowerCase() : String(x).toLowerCase();
+  for (const k of new Set([...Object.keys(mine || {}), ...Object.keys(base || {})])) {
+    const b = base ? base[k] : undefined, m = mine[k];
+    if (JSON.stringify(b) === JSON.stringify(m)) continue; // I didn't touch this field
+    if (Array.isArray(m) && Array.isArray(theirs[k]) && Array.isArray(b)) {
+      const bk = new Set(b.map(keyOf)), mk = new Set(m.map(keyOf));
+      const added = m.filter(x => !bk.has(keyOf(x))), removed = new Set(b.filter(x => !mk.has(keyOf(x))).map(keyOf));
+      const merged = theirs[k].filter(x => !removed.has(keyOf(x)));
+      added.forEach(x => { if (!merged.some(y => keyOf(y) === keyOf(x))) merged.push(x); });
+      out[k] = merged;
+    } else out[k] = m;
+  }
+  return out;
 }
+// A change waiting to be sent is kept on the phone, so a reload, a closed app or a dropped connection doesn't lose it.
+const PENDK = "dossier.teampending.v1";
+function pushTeam(p) {
+  const { name, role, lensRole, sample, ...shared } = p;
+  store(PENDK, { profile: shared, base: team.rev || 0, baseProfile: team.base || null });
+  clearTimeout(teamSaveT);
+  teamSaveT = setTimeout(() => { teamSaveT = null; flushTeam(true); }, 700);
+}
+let flushing = null;
+async function flushTeam(announce) {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    for (let tries = 0; tries < 3; tries++) {
+      const pend = load(PENDK, null); if (!pend || !team) return;
+      try {
+        const { team: t } = await teamApi("save", { ...teamAuth(), profile: pend.profile, base: pend.base });
+        try { localStorage.removeItem(PENDK); } catch {}
+        keepTeam(t); team.base = t.profile; store(TEAMK, team);
+        if (announce) toast(`Saved for everyone in ${t.name}.`);
+        return;
+      } catch (e) {
+        if (e.status === 409 && e.team) {
+          // Someone saved first: fold my change into theirs and send again.
+          const merged = mergeSetup(pend.baseProfile, pend.profile, e.team.profile);
+          store(PENDK, { profile: merged, base: e.team.rev || 0, baseProfile: e.team.profile });
+          keepTeam(e.team); applyTeamProfile(merged);
+          continue;
+        }
+        if (e.status === 403 || e.status === 404) { leftTeam(e.message); return; }
+        if (announce) toast("Saved on this phone. It will reach the team when you're back online.", 4200);
+        return;
+      }
+    }
+  })().finally(() => { flushing = null; });
+  return flushing;
+}
+addEventListener("online", () => { if (team) flushTeam(true); });
+addEventListener("pagehide", () => {
+  // Leaving the page: send any waiting change straight away (the browser lets this request finish).
+  const pend = load(PENDK, null); if (!pend || !team) return;
+  try { fetch("/api/team", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", ...teamAuth(), profile: pend.profile, base: pend.base }) }); } catch {}
+});
 const forUs = () => team ? "What it means for us" : "What it means for me";
 // Before team storage is switched on: a link that copies this setup onto someone else's phone.
 const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -2026,7 +2121,7 @@ view.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
   if (a === "stock") { openStock(b.dataset.s, b.dataset.n); return; }
-  if (a === "story") { const it = REG[+b.dataset.i]; if (it) launch(P.story(profile, it), "What it means for you", it.title); }
+  if (a === "story") { const it = REG[+b.dataset.i]; if (it) launch(P.story(profile, it), team ? "What it means for us" : "What it means for you", it.title); }
   else if (a === "len") { prefs.len = b.dataset.len; savePrefs(); view.querySelectorAll("[data-act=len]").forEach(x => x.setAttribute("aria-pressed", x.dataset.len === prefs.len));
     const btn = view.querySelector("[data-act=brief]"); if (btn) { const L = P.LENGTHS[prefs.len]; btn.textContent = `Brief me in ${L.label === "Deep dive" ? "depth" : L.label}`; } }
   else if (a === "brief") briefNow(b);
@@ -2088,7 +2183,7 @@ view.addEventListener("click", e => {
     b.disabled = true; b.textContent = "Creating…";
     teamApi("create", { name, me, profile }).then(({ team: t, member }) => {
       store(OWNK, profile);
-      team = { teamId: t.id, memberId: member.id, token: member.token, me, role: profile.role }; keepTeam(t);
+      team = { teamId: t.id, memberId: member.id, token: member.token, me, role: profile.role, base: t.profile }; keepTeam(t);
       applyTeamProfile(t.profile); go(); toast("Team created. Send the invite link to your people.", 4200);
     }).catch(e => { err.textContent = e.message; b.disabled = false; b.textContent = "Create team and get invite link"; });
   }
@@ -2097,12 +2192,11 @@ view.addEventListener("click", e => {
     if (!me) { err.textContent = "Add your name so the team knows who joined."; return; }
     b.disabled = true; b.textContent = "Joining…";
     (async () => {
-      if (team) await teamApi("leave", teamAuth()).catch(() => {});
-      else if (profile) store(OWNK, profile);
       const { team: t, member } = await teamApi("join", { code: joinCode, me });
-      team = { teamId: t.id, memberId: member.id, token: member.token, me, role: (profile && profile.role) || "Team member" }; keepTeam(t);
+      if (team) await teamApi("leave", teamAuth()).catch(() => {}); else if (profile) store(OWNK, profile);
+      team = { teamId: t.id, memberId: member.id, token: member.token, me, role: (profile && profile.role) || "Team member", base: t.profile }; keepTeam(t);
       applyTeamProfile(t.profile); history.replaceState(null, "", "#front"); go(); toast(`Welcome to ${t.name}.`, 3600);
-    })().catch(e => { err.textContent = e.message; b.disabled = false; b.textContent = "Join"; });
+    })().catch(e => { err.textContent = /fetch/i.test(e.message) ? "No connection. Check your internet and try again." : e.message; b.disabled = false; b.textContent = "Join team"; });
   }
   else if (a === "teamcopy") { copyText($("teamLink").value); toast("Invite link copied."); }
   else if (a === "teamnew") { teamApi("newlink", teamAuth()).then(({ team: t }) => { keepTeam(t); go(); toast("New link made. The old one no longer works."); }).catch(e => toast(e.message, 4200)); }
@@ -2117,10 +2211,11 @@ view.addEventListener("click", e => {
   else if (a === "copysetup") { copyText(copyLink()); toast("Setup link copied. Whoever opens it gets your rivals and settings."); }
   else if (a === "copyuse") {
     const me = $("copyName").value.trim(); if (!me) { $("copyErr").textContent = "Add your name."; return; }
-    const p = normalise({ ...copyData, name: me, role: (profile && profile.role) || "Team member", lensRole: "team" });
+    const p = normalise({ ...copyData, name: me, role: (profile && profile.role) || "Team member", lensRole: undefined });
     if (missing(p).length) { $("copyErr").textContent = "This link is missing part of the setup. Ask for it again."; return; }
     setProfile(p); history.replaceState(null, "", "#front"); go(); toast(`Welcome, ${first(p)}.`);
   }
+  else if (a === "dealf") { dealFilter = b.dataset.f; renderDeals(); }
   else if (a === "refreshall") {
     // Everything fetched again: news, prices, charts.
     Object.keys(memo).forEach(k => delete memo[k]);
@@ -2145,13 +2240,17 @@ view.addEventListener("click", e => {
     const n = $("provName"); if (n) n.textContent = (PROVIDERS.find(p => p.id === prefs.provider) || PROVIDERS[0]).name; }
   else if (a === "setupgo") { sendTo(prefs.provider, setupPrompt()); }
   else if (a === "savecard") {
-    try { setProfile(parseCard($("card").value)); toast(`Welcome, ${first(profile)}. Your Dossier is ready.`); nav("#front"); }
+    try { const p = parseCard($("card").value); quitTeamLocally(); setProfile(p); toast(`Welcome, ${first(profile)}. Your Dossier is ready.`); nav("#front"); }
     catch (err) { $("cardErr").textContent = err.message; }
   }
   else if (a === "manual") { location.hash = "#manual"; }
-  else if (a === "sample") { setProfile(normalise(SAMPLE)); nav("#front"); }
+  else if (a === "sample") { quitTeamLocally(); setProfile(normalise(SAMPLE)); nav("#front"); }
   else if (a === "clear") {
-    if (b.dataset.armed) { try { localStorage.removeItem(KEY); localStorage.removeItem(PREFS); localStorage.removeItem(TEAMK); localStorage.removeItem(OWNK); sessionStorage.clear(); } catch {} profile = null; team = null; prefs = { provider: "chatgpt", len: "quick" }; nav("#setup"); toast("Your data has been cleared from this device."); }
+    if (b.dataset.armed) {
+      if (team) teamApi("leave", teamAuth()).catch(() => {});
+      try { Object.keys(localStorage).filter(k => /^dossier|^hidden|^muted/.test(k)).forEach(k => localStorage.removeItem(k)); localStorage.removeItem(KEY); localStorage.removeItem(PREFS); sessionStorage.clear(); } catch {}
+      profile = null; team = null; prefs = { provider: "chatgpt", len: "quick" }; applyTheme(); nav("#setup"); toast("Your data has been cleared from this device.");
+    }
     else { b.dataset.armed = "1"; b.textContent = "Tap again to clear"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "Clear my data"; } }, 4000); }
   }
   else if (a === "install" && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; }
@@ -2176,9 +2275,10 @@ view.addEventListener("submit", e => {
     const ppl = follow(add); go(); toast(`Following ${ppl.length} ${ppl.length === 1 ? "person" : "people"}.`);
   } else if (f.id === "editForm") {
     const raw = {}; FIELDS.forEach(([k]) => (raw[k] = f.elements[k].value));
-    const p = normalise(raw); const m = missing(p);
+    const p = normalise({ ...raw, lensRole: profile ? profile.lensRole : undefined }); const m = missing(p);
     if (m.length) { $("editErr").textContent = `Please fill in: ${m.map(k => FIELDS.find(x => x[0] === k)[1].toLowerCase()).join(", ")}.`; return; }
-    setProfile(p); toast("Saved."); nav(route === "manual" ? "#front" : "#profile");
+    if (team) { team = { ...team, me: p.name, role: p.role }; store(TEAMK, team); }
+    setProfile(p); if (!team) toast("Saved."); nav(route === "manual" ? "#front" : "#profile");
   }
 });
 
@@ -2220,4 +2320,4 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyThe
 setSideMin(!!prefs.sideMin);
 applyImport();
 go();
-if (team) syncTeam(true);
+if (team) { flushTeam(false).then(() => syncTeam(true)); }

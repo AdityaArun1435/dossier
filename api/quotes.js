@@ -80,13 +80,15 @@ export default async function handler(req, res) {
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "GET only" }); }
   if (req.query.range) {
     const sym = String(req.query.s || "").trim(), range = String(req.query.range);
-    if (!OK.test(sym) || !RANGES[range]) return res.status(400).json({ error: "Use s=SYMBOL&range=1d|5d|1mo|6mo|1y|5y" });
-    res.setHeader("Cache-Control", `public, s-maxage=${/d$/.test(range) ? 60 : 600}, stale-while-revalidate=1800`);
-    return res.status(200).json(await history(sym, range));
+    if (!OK.test(sym) || !Object.hasOwn(RANGES, range)) return res.status(400).json({ error: "Use s=SYMBOL&range=1d|5d|1mo|6mo|1y|5y" });
+    const h = await history(sym, range);
+    // A failed lookup is never kept at the edge, so the next reader asks again.
+    res.setHeader("Cache-Control", h.error ? "no-store" : `public, s-maxage=${/d$/.test(range) ? 60 : 600}, stale-while-revalidate=1800`);
+    return res.status(200).json(h);
   }
   const syms = [...new Set(String(req.query.s || "").split(",").map(s => s.trim()).filter(s => OK.test(s)))].slice(0, 16);
   if (!syms.length) return res.status(400).json({ error: "Add symbols as s=A,B" });
   const quotes = await Promise.all(syms.map(one));
-  res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
+  res.setHeader("Cache-Control", quotes.some(q => q.error) ? "no-store" : "public, s-maxage=300, stale-while-revalidate=900");
   res.status(200).json({ fetched: new Date().toISOString(), quotes });
 }

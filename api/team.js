@@ -35,7 +35,8 @@ export default async function handler(req, res) {
   // A plain GET only says whether team sharing is switched on. Everything else is POST.
   if (req.method === "GET") return res.status(200).json({ enabled: enabled() });
   if (req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "POST only" }); }
-  const body = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch { return {}; } })() : (req.body || {});
+  const raw = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch { return {}; } })() : req.body;
+  const body = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   if (body.action === "status") return res.status(200).json({ enabled: enabled() });
   if (!ACTIONS.has(body.action)) return res.status(400).json({ error: "Unknown action" });
   if (!enabled()) return res.status(503).json({ error: "Team sharing isn't switched on yet", off: true });
@@ -43,7 +44,7 @@ export default async function handler(req, res) {
     teams = teams || makeTeams(blobStore());
     return res.status(200).json(await teams[body.action](body));
   } catch (e) {
-    if (e instanceof TeamError) return res.status(e.status).json({ error: e.message });
+    if (e instanceof TeamError) return res.status(e.status).json({ error: e.message, ...(e.team ? { team: e.team } : {}) });
     console.error("team", body.action, e && e.message);
     return res.status(500).json({ error: "Couldn't reach team storage. Try again in a moment." });
   }

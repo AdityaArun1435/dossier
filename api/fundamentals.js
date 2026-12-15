@@ -61,6 +61,6 @@ export default async function handler(req, res) {
   const syms = [...new Set(String(req.query.s || "").split(",").map(s => s.trim()).filter(s => OK.test(s)))].slice(0, 12);
   if (!syms.length) return res.status(400).json({ error: "Add symbols as s=A,B" });
   const companies = await Promise.all(syms.map(one));
-  res.setHeader("Cache-Control", "public, s-maxage=21600, stale-while-revalidate=86400");
+  res.setHeader("Cache-Control", companies.some(c => c.error) ? "no-store" : "public, s-maxage=21600, stale-while-revalidate=86400");
   res.status(200).json({ fetched: new Date().toISOString(), companies });
 }

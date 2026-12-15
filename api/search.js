@@ -8,7 +8,7 @@ async function getJSON(url, ms = 5000) {
   try { const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: ctrl.signal }); return r.ok ? await r.json() : null; }
   catch { return null; } finally { clearTimeout(t); }
 }
-const key = s => String(s || "").toLowerCase().replace(/\b(ltd|limited|inc|plc|sa|ag|se|nv|corp|corporation|group|holdings|co)\b\.?/g, "").replace(/[^a-z0-9]/g, "");
+const key = s => String(s || "").toLowerCase().replace(/\b(ltd|limited|inc|plc|sa|ag|se|nv|corp|corporation|group|holdings|co)\b\.?/g, "").replace(/[^\p{L}\p{N}]/gu, "");
 
 export function merge(yahoo, clear) {
   const quotes = ((yahoo && yahoo.quotes) || []).filter(q => q.quoteType === "EQUITY" && q.symbol);
@@ -18,13 +18,16 @@ export function merge(yahoo, clear) {
     const name = q.longname || q.shortname || q.symbol;
     const k = key(name);
     // Same company in both lists: first word of the name matches the company name or the domain.
-    const hit = sites.find(c => !used.has(c.domain) && (key(c.name) === k || k.startsWith(key(c.name)) || key(c.name).startsWith(k) || k.startsWith(c.domain.split(".")[0])));
+    const label = c => c.domain.split(".")[0];
+    // Match a company to a website only on a real name match; short domain labels ("ge") would match anything.
+    const hit = k && sites.find(c => !used.has(c.domain) && key(c.name) && (key(c.name) === k || (key(c.name).length >= 4 && (k.startsWith(key(c.name)) || key(c.name).startsWith(k))) || (label(c).length >= 4 && k.startsWith(label(c)))));
     if (hit) used.add(hit.domain);
     // One line per company: the main listing wins over secondary listings of the same name.
-    if (out.some(o => key(o.name) === k)) return;
+    if (k && out.some(o => key(o.name) === k)) return;
     out.push({ name, symbol: q.symbol, exchange: q.exchDisp || q.exchange || "", site: hit ? hit.domain : "" });
   });
-  sites.filter(c => !used.has(c.domain)).forEach(c => out.push({ name: c.name, symbol: "", exchange: "", site: c.domain }));
+  const seenSite = new Set(out.map(o => o.site).filter(Boolean));
+  sites.filter(c => !used.has(c.domain) && !seenSite.has(c.domain)).forEach(c => { seenSite.add(c.domain); out.push({ name: c.name, symbol: "", exchange: "", site: c.domain }); });
   return out.slice(0, 10);
 }
 
@@ -35,6 +38,8 @@ export default async function handler(req, res) {
     getJSON(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=8&newsCount=0&listsCount=0`),
     getJSON(`https://autocomplete.clearbit.com/v1/companies/suggest?query=${encodeURIComponent(q)}`)
   ]);
-  res.setHeader("Cache-Control", "public, s-maxage=86400");
-  res.status(200).json({ results: merge(y, c) });
+  const results = merge(y, c);
+  // An empty answer usually means the lookups failed; don't keep it.
+  res.setHeader("Cache-Control", results.length && y ? "public, s-maxage=86400" : "no-store");
+  res.status(200).json({ results });
 }

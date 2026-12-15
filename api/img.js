@@ -10,7 +10,19 @@ async function get(url, opts = {}, ms = 6000) {
   const t = setTimeout(() => ctrl.abort(), ms);
   // Full browser headers: some publishers turn away requests that don't look like a browser.
   const H = { "User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8", "Accept-Language": "en-IN,en;q=0.9", "Upgrade-Insecure-Requests": "1", "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none" };
-  try { return await fetch(url, { ...opts, headers: { ...H, ...(opts.headers || {}) }, signal: ctrl.signal, redirect: "follow" }); }
+  try {
+    // Follow redirects one hop at a time, checking each address, so a public page can't bounce us to an internal one.
+    let u = url;
+    for (let hop = 0; hop < 5; hop++) {
+      const r = await fetch(u, { ...opts, headers: { ...H, ...(opts.headers || {}) }, signal: ctrl.signal, redirect: "manual" });
+      const loc = r.status >= 300 && r.status < 400 && r.headers.get("location");
+      if (!loc) { try { Object.defineProperty(r, "url", { value: u }); } catch {} return r; }
+      u = new URL(loc, u).href;
+      if (!publicHttps(u)) throw new Error("redirect to a non-public address");
+      if (opts.method === "POST") opts = { ...opts, method: "GET", body: undefined };
+    }
+    throw new Error("too many redirects");
+  }
   finally { clearTimeout(t); }
 }
 
@@ -19,8 +31,8 @@ export function publicHttps(u) {
   try {
     const x = new URL(u);
     if (x.protocol !== "https:") return false;
-    const h = x.hostname.toLowerCase();
-    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || /^[\d.]+$/.test(h) || h.includes(":")) return false;
+    const h = x.hostname.toLowerCase().replace(/\.$/, "");
+    if (h === "localhost" || /\.(localhost|local|internal|lan|home|corp|intranet)$/.test(h) || /(^|\.)(nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me)$/.test(h) || /^[\d.]+$/.test(h) || h.includes(":") || /^0x/i.test(h)) return false;
     return h.includes(".");
   } catch { return false; }
 }
@@ -58,8 +70,9 @@ export function pickImage(html, base) {
   for (const key of want) {
     const m = metas.find(t => (attr(t, "property") || attr(t, "name")).toLowerCase() === key);
     const v = m && attr(m, "content").replace(/&amp;/g, "&").trim();
-    // Publisher logos and default share cards are not pictures of the story.
-    if (v && /logo|default|placeholder|fallback|brand|favicon|og-image|share-image|social-share|icon/i.test(v)) return "";
+    // Publisher logos and default share cards are not pictures of the story: skip them and try the next tag.
+    const file = v ? v.split(/[?#]/)[0].toLowerCase() : "";
+    if (v && /(^|[\/_.-])(logo|logos|favicon|icon|icons|default|placeholder|fallback|og-image|share-image|social-share|brand-?logo)([\/_.-]|$)/.test(file)) continue;
     if (v) { try { const u = new URL(v, base).href.replace(/^http:/, "https:"); if (publicHttps(u)) return u; } catch {} }
   }
   const link = (head.match(/<link\b[^>]*rel=["']image_src["'][^>]*>/i) || [])[0];
@@ -100,7 +113,7 @@ export default async function handler(req, res) {
   if (!publicHttps(u)) return miss(400);
   try {
     let page = u;
-    if (/^https:\/\/news\.google\.com\//.test(u)) page = await resolveGoogle(u);
+    if (/^https:\/\/news\.google\.com\//.test(u)) page = await resolveGoogle(u).catch(() => "");
     if (page && publicHttps(page)) {
       const r = await get(page).catch(() => null);
       if (r && r.ok && /html/i.test(r.headers.get("content-type") || "")) {

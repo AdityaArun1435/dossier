@@ -536,6 +536,8 @@ details.track[open] summary::after{content:"Hide"}
   .page{max-width:880px;margin:0 auto;padding:34px 44px 56px}
   .page-front{max-width:1320px}
   .page-desk,.page-watch,.page-deals,.page-expansion{max-width:1120px}
+  .page-world{max-width:1320px}
+  .page-world .map{min-height:420px}
   .page-desk .stories,.page-expansion .stories,.page-deals .stories{display:grid;grid-template-columns:1fr 1fr;column-gap:40px}
   .page-desk .stories .story:nth-child(2),.page-expansion .stories .story:nth-child(2),.page-deals .stories .story:nth-child(2){border-top:0}
   .front-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:44px;align-items:start}
@@ -880,3 +882,27 @@ details.track[open] summary::after{content:"Hide"}
 .joinbox{max-width:560px;margin:8vh auto 0;background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:26px 24px}
 .joinbox h2{font:600 30px/1.15 var(--serif);margin:6px 0 10px}
 .joinbox .lede{margin:0 0 14px}
+
+/* Long unbroken names never push the page sideways */
+.page-head h2,.briefbar p,.tc-mem b,.teamcard h3,.joinbox h2,.side-foot span,.pcard h3{overflow-wrap:anywhere}
+
+/* Deals tracker */
+.dstats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0 12px}
+@media (min-width:900px){.dstats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.dstat{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.dstat b{font:700 24px/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.dstat small{color:var(--mute);font-size:12px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dseg{flex-wrap:wrap;margin-bottom:6px}
+.dseg small{color:var(--mute);font-size:11px;margin-left:2px}
+.dlist{list-style:none;margin:6px 0 20px;padding:0}
+.dlist li{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:14px;align-items:start;padding:13px 0;border-top:1px solid var(--rule)}
+.dlist li.dmine{background:linear-gradient(90deg,var(--accent2),transparent 60%);margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:8px}
+.dval b{display:block;font:700 21px/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.dk{display:inline-block;margin-top:5px;font:600 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:var(--paper2);color:var(--ink2)}
+.dk-acquisition{background:#e7eef8;color:#1f4e8a}.dk-merger{background:#efe7f6;color:#6b4e9b}.dk-funding,.dk-ipo{background:#e6f3ea;color:#1f6b3a}.dk-stake{background:#f6efe1;color:#8a5a12}.dk-intalks{background:var(--paper2);color:var(--mute)}
+:root[data-theme="dark"] .dk{background:var(--paper2);color:var(--ink2)}
+.dbody a{font:500 17px/1.35 var(--serif);color:var(--ink);text-decoration:none}
+.dbody a:hover{text-decoration:underline}
+.dmeta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:5px}
+.t-mine{background:var(--accent);color:#fff}
+@media (max-width:640px){.dlist li{grid-template-columns:84px minmax(0,1fr)}.dlist .why{grid-column:2}.dval b{font-size:18px}}

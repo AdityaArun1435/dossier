@@ -369,7 +369,7 @@ test("rss: picks by relevance, drops junk and clickbait, marks cut-off titles", 
   const titles = parseRss(xml, 2).map(i => i.title);
   assert.deepEqual(titles, ["Yen slips as traders wait", "Bank of Japan raises rates to 1.5%"]);
   assert.equal(clickbait("RBI holds rates as SEBI and NSE watch GDP"), false);
-  assert.equal(tidyTitle("Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his meeti"), "Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his…");
+  assert.equal(tidyTitle("Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his meeti", "The Times of India"), "Canadian PM Mark Carney said the US and Canada had made no progress in trade negotiations since his…");
   assert.equal(tidyTitle("Video | Envoy on oil sanctions"), "Envoy on oil sanctions");
   assert.equal(tidyTitle("US defers new tariffs By Reuters"), "US defers new tariffs");
 });
@@ -383,4 +383,26 @@ test("search: listed companies get their website, private ones come through", as
 test("companies file: every profile has a source and valid JSON", () => {
   const d = JSON.parse(require("fs").readFileSync("data/companies.json", "utf8"));
   assert.ok(d.companies.length >= 20 && d.companies.every(c => c.site && c.sources && c.sources.length));
+});
+
+test("rss: real business headlines survive the clickbait, live-blog and entity filters", async () => {
+  const { clickbait, tidyTitle } = await import("../lib/rss.js");
+  for (const t of ["TSMC and ASML shares rise as chip demand holds", "HSBC, KPMG named in probe", "BPCL, HPCL cut fuel prices", "NVIDIA tops $5 trillion as MSCI rebalances",
+    "USFDA flags lapses at plant, CDSCO steps in", "AIIMS, ICMR launch trial", "IRCTC shares slump after GST shock", "UPDATE 2-TSMC beats estimates"]) assert.equal(clickbait(t), false, t);
+  assert.equal(clickbait("Trump's Ukraine War Phone Call Explodes, Zelenskyy YELLS Back At POTUS With SHOCK Dare"), true);
+  assert.equal(tidyTitle("Infosys raises FY27 revenue guidance after strong third quarter deal wins across Europe and US markets", "Reuters").endsWith("markets"), true);
+  const item = t => `<item><title>${t} - Reuters</title><link>https://news.google.com/a/${encodeURIComponent(t)}</link><pubDate>${new Date().toUTCString()}</pubDate><source url="https://www.reuters.com">Reuters</source></item>`;
+  const xml = `<rss><channel>${item("Stock Market Today LIVE: Sensex drops")}${item("Video | Sensex falls 300 points")}${item("Bad entity &#99999999; here")}${item("RBI holds rates")}</channel></rss>`;
+  assert.deepEqual(parseRss(xml, 10).map(i => i.title).sort(), ["Bad entity here", "RBI holds rates"]);
+});
+test("img: internal addresses are refused, including tricks", async () => {
+  const { publicHttps } = await import("../api/img.js");
+  for (const u of ["https://localhost/", "https://LOCALHOST./", "https://foo.localhost/", "https://127.0.0.1.nip.io/", "https://localtest.me/", "https://10.0.0.1/", "https://[::1]/", "http://example.com/", "https://0x7f000001/"]) assert.equal(publicHttps(u), false, u);
+  assert.equal(publicHttps("https://www.reuters.com/x.jpg"), true);
+});
+test("search: short domains don't attach to the wrong company; non-Latin names survive", async () => {
+  const { merge } = await import("../api/search.js");
+  const r = merge({ quotes: [{ quoteType: "EQUITY", symbol: "GMAB", longname: "Genmab A/S" }, { quoteType: "EQUITY", symbol: "7203.T", longname: "トヨタ自動車" }, { quoteType: "EQUITY", symbol: "6758.T", longname: "ソニーグループ" }] }, [{ name: "GE", domain: "ge.com" }]);
+  assert.equal(r.find(x => x.symbol === "GMAB").site, "");
+  assert.ok(r.some(x => x.symbol === "6758.T"));
 });
