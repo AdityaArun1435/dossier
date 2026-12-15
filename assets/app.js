@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v38:";
+const CACHE_V = "v39:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -271,13 +271,26 @@ function sendTo(id, prompt) {
 }
 
 // ---------- sheet ----------
+let sheetOpener = null;
+const BEHIND = ["view", "mast", "side", "tabs"];
 function openSheet(html) {
   const s = $("sheet");
+  if (s.hidden) sheetOpener = document.activeElement;
   s.innerHTML = `<div class="grab" aria-hidden="true"></div>${html}`;
   s.hidden = false; $("sheetBack").hidden = false;
-  const f = s.querySelector("button"); if (f) f.focus();
+  // While the sheet is open, the page behind can't be reached with Tab or scrolled.
+  BEHIND.forEach(id => { const el = $(id); if (el) el.inert = true; });
+  document.documentElement.classList.add("sheet-open");
+  const f = s.querySelector("input, textarea, button"); if (f) f.focus();
 }
-function closeSheet() { $("sheet").hidden = true; $("sheetBack").hidden = true; pending = null; }
+function closeSheet() {
+  if ($("sheet").hidden) { pending = null; return; }
+  $("sheet").hidden = true; $("sheetBack").hidden = true; pending = null;
+  BEHIND.forEach(id => { const el = $(id); if (el) el.inert = false; });
+  document.documentElement.classList.remove("sheet-open");
+  if (sheetOpener && sheetOpener.isConnected && sheetOpener.focus) sheetOpener.focus();
+  sheetOpener = null;
+}
 $("sheetBack").addEventListener("click", closeSheet);
 $("sheet").addEventListener("click", e => {
   const lz = e.target.closest("[data-lens]");
@@ -396,7 +409,7 @@ const loadLeaders = () => leadersP = leadersP || getJSON("/data/leaders.json").t
 function leadHtml(it, related = []) {
   const i = reg(it), age = Date.now() - (it.time || 0), outlets = (it.more || []).length + 1;
   const more = [...related.map(r => ({ t: W.cleanTitle(r.title), link: r.link, src: r.source, time: r.time })), ...(it.more || []).slice(0, Math.max(0, 4 - related.length)).map(m => ({ t: `Read it on ${m.source}`, link: m.link, src: "", time: m.time }))].slice(0, 4);
-  return `<article class="lead" style="--dc:${DESK_TINT[it.secId] || "var(--accent)"}">
+  return `<article class="lead" style="--dc0:${DESK_TINT[it.secId] || "var(--accent)"}">
     <div class="lead-main">
       <div class="lead-txt">
         <div class="lead-top"><span class="${age < 36e5 ? "live" : "ago"}">${esc(ageTxt(it.time).replace(/^(\d+) (min|hr)$/, (m, n, u) => `${n} ${u}${n === "1" ? "" : "s"}`).toUpperCase())} AGO</span><span class="kicker">${esc(it.secTitle || it.deskName || "Top story")}</span></div>
@@ -405,7 +418,7 @@ function leadHtml(it, related = []) {
       </div>
       <a class="lead-pic" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${pic(it, "lead-img")}</a>
     </div>
-    ${more.length ? `<div class="lead-more"><h4>More coverage</h4><ul>${more.map(m => `<li><a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">${m.src ? boldNames(esc(m.t)) : esc(m.t)}</a><span class="meta">${m.src ? `${esc(m.src)} · ` : ""}${esc(timeAgo(m.time))}</span></li>`).join("")}</ul></div>` : ""}
+    ${more.length ? `<div class="lead-more"><p class="lm-h">More coverage</p><ul>${more.map(m => `<li><a href="${esc(safeUrl(m.link))}" target="_blank" rel="noopener">${m.src ? boldNames(esc(m.t)) : esc(m.t)}</a><span class="meta">${m.src ? `${esc(m.src)} · ` : ""}${esc(timeAgo(m.time))}</span></li>`).join("")}</ul></div>` : ""}
   </article>`;
 }
 // Other outlets that reported the same event.
@@ -552,8 +565,9 @@ const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, se
 function nextDate(txt) {
   const m = String(txt || "").match(/(late|mid|early|~)?\s*(\d{1,2})?(?:\s*[–-]\s*(\d{1,2}))?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{4})/i);
   if (!m) return null;
-  const day = m[3] || m[2] || ({ late: 25, mid: 15, early: 5 }[String(m[1] || "").toLowerCase()] || 15);
-  return Date.UTC(+m[5], MON[m[4].toLowerCase()], +day);
+  const mo = MON[m[4].toLowerCase()], last = new Date(Date.UTC(+m[5], mo + 1, 0)).getUTCDate();
+  const day = m[3] || m[2] || ({ late: last, mid: 15, early: 10 }[String(m[1] || "").toLowerCase()] || 15);
+  return Date.UTC(+m[5], mo, +day);
 }
 const shortDate = txt => String(txt).replace(/^.*?((?:late|mid|early|~)?\s*\d{0,2}(?:\s*[–-]\s*\d{1,2})?\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))[a-z]*\s+\d{4}.*$/i, "$1").replace(/^~\s*/, "~").replace(/^\w/, c => c.toUpperCase()).trim();
 async function fillCal() {
@@ -643,7 +657,7 @@ const DESK_TINT = { top: "var(--accent)", rivals: "#8a1f2b", people: "#6b4e9b", 
 const ageTxt = t => { const m = Math.round((Date.now() - (t || 0)) / 6e4); return m < 60 ? `${Math.max(1, m)} min` : m < 1440 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} d`; };
 function renderFront() {
   const box = $("frontNews"); if (!box) return;
-  const f = frontFilter.toLowerCase(), has = it => !f || it.title.toLowerCase().includes(f);
+  const f = frontFilter.toLowerCase(), has = it => !hiddenSet.has(hkey(it.title)) && (!f || it.title.toLowerCase().includes(f));
   let secs = frontSecs.map(x => ({ ...x, items: x.items.filter(has) }));
   const all = secs.flatMap(x => x.items.map(it => ({ ...it, secId: x.id, secTitle: x.title })));
   // The lead is the story the most outlets are covering in the last 12 hours, so it really is the biggest one.
@@ -659,13 +673,13 @@ function renderFront() {
   $("trend").innerHTML = trending.length ? `<b>Trending</b>${trending.map(t => `<button data-act="trend" data-t="${esc(t)}" aria-pressed="${frontFilter === t}">${esc(t)}</button>`).join("")}${frontFilter ? `<button data-act="trend" data-t="" class="clr">Show all ×</button>` : ""}` : "";
   $("frontLead").innerHTML = lead ? leadHtml(lead, related) : "";
   box.innerHTML = (frontFilter ? `<p class="meta">Showing stories about <b>${esc(frontFilter)}</b>.</p>` : "") + secs.filter(sec => sec.items.length || (sec.failed && !f)).map(sec => `
-    <section class="fsec" aria-labelledby="fs-${sec.id}" style="--dc:${DESK_TINT[sec.id] || "var(--accent)"}">
+    <section class="fsec" aria-labelledby="fs-${sec.id}" style="--dc0:${DESK_TINT[sec.id] || "var(--accent)"}">
       <div class="sec-h"><h3 id="fs-${sec.id}"><a href="${deskHref(sec.id)}">${esc(sec.title)}<span aria-hidden="true"> ›</span></a></h3></div>
       ${sec.items.length ? `${featHtml(sec.items[0])}${sec.items.length > 1 ? `<ul class="stories grid2">${sec.items.slice(1).map(it => storyLi(it, true, false, false)).join("")}</ul>` : ""}` : `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>`}
     </section>`).join("")
     + `<p class="meta front-upd" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())}</p>`;
   const rail = $("sLatest");
-  if (rail) rail.innerHTML = [...frontCache].sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8).map(it => `<li><time class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(ageTxt(it.time))}</time><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></li>`).join("");
+  if (rail) rail.innerHTML = frontCache.filter(it => !hiddenSet.has(hkey(it.title))).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8).map(it => `<li><time class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(ageTxt(it.time))}</time><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></li>`).join("");
 }
 function featHtml(it) {
   const i = reg(it), age = Date.now() - (it.time || 0);
@@ -692,8 +706,9 @@ async function briefNow(btn) {
 }
 // How much live data the page is built from right now.
 function liveStats() {
-  const items = Object.keys(memo).filter(k => k.startsWith("desk:")).flatMap(k => deskItems(memo[k]));
-  const srcs = new Set(items.map(i => i.source)), searchesN = Object.keys(memo).filter(k => k.startsWith("desk:")).reduce((n, k) => n + memo[k].groups.length, 0);
+  const keys = Object.keys(memo).filter(k => k.startsWith(CACHE_V + "desk:"));
+  const items = keys.flatMap(k => deskItems(memo[k]));
+  const srcs = new Set(items.map(i => i.source)), searchesN = keys.reduce((n, k) => n + memo[k].groups.length, 0);
   return items.length ? `Built from ${items.length} live headlines from ${srcs.size} publishers across ${searchesN} searches.` : "";
 }
 
@@ -711,7 +726,7 @@ async function fillTape(force) {
       if (q.price == null) return "";
       const up = (q.pct || 0) >= 0, was = tapePrev[s], flash = was != null && was !== q.price ? (q.price > was ? " flash-up" : " flash-down") : "";
       tapePrev[s] = q.price;
-      return `<a class="tq${flash}" href="#markets"><b>${esc(n)}</b><span>${fmt(q.price)}${s === "^TNX" ? "%" : ""}</span><em class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(q.pct || 0))}%</em>${spark((q.spark || []).slice(-20), up)}</a>`;
+      return `<span class="tq${flash}"><b>${esc(n)}</b><span>${fmt(q.price)}${s === "^TNX" ? "%" : ""}</span><em class="${up ? "up" : "down"}">${up ? "▲" : "▼"} ${fmt(Math.abs(q.pct || 0))}%</em>${spark((q.spark || []).slice(-20), up)}</span>`;
     }).join("");
     track.innerHTML = html + html;
     track.style.setProperty("--dur", `${Math.max(30, list.length * 6)}s`);
@@ -837,7 +852,8 @@ async function fillDesk(id, force) {
   try { [res, owned] = await Promise.all([fetchDesk(id, force), claimedBefore(id).catch(() => new Set())]); } catch { res = { groups: [] }; }
   if (!$("deskNews")) return;
   // Stories that belong to a higher desk are shown there, not repeated here.
-  res = { ...res, groups: res.groups.map(g => ({ ...g, items: g.items.filter(it => !owned.has(hkey(it.title))) })) };
+  // Stories a higher desk already shows are left out here, but a section never loses all its stories to that rule.
+  res = { ...res, groups: res.groups.map(g => { const left = g.items.filter(it => !owned.has(hkey(it.title))); return { ...g, items: left.length ? left : g.items }; }) };
   deskCache[id] = res;
   // People with no news this month are listed once at the end, not as empty sections.
   const quiet = res.groups.filter(g => g.person && !g.items.length && !g.error).map(g => g.label);
@@ -848,7 +864,7 @@ async function fillDesk(id, force) {
     ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap, isWide() && k === 0)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
       : `<p class="empty">Couldn't reach the news feed. <button class="linkbtn" data-act="refresh">Try again</button></p>`}`).join("")
     + (quiet.length ? `<p class="note">No news this month about ${esc(quiet.join(", "))}.</p>` : "")
-    + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button></p>`;
+    + (shown.length ? "" : `<p class="empty">Nothing new on this desk right now. Try <button class="linkbtn" data-act="refreshall">Refresh</button> in a little while.</p>`);
 }
 const deskCache = {};
 
@@ -856,7 +872,7 @@ PAGES.markets = () => `
   <div class="page-head"><div class="kicker">Markets</div><h2>The numbers that matter</h2>
   <p class="lede">Indices, the rupee, oil and gold${rivalTickerList().length ? ", plus every listed rival" : ""}${profile.stock_tickers.length ? " and your watchlist" : ""}.</p></div>
   <p class="meta tape-note"><span class="pulse-dot"></span>Live prices, refreshed every minute. Tap any one for its chart.</p>
-  <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="marketsai">Explain today's markets for me</button><button class="btn ghost small" data-act="refresh">Refresh</button></div>
+  <div class="btnrow" style="margin-top:16px"><button class="btn" data-act="marketsai">Explain today's markets for me</button></div>
   <div class="section-title"><h3>Benchmarks</h3></div><div id="mBench" class="mk-tiles">${skeleton(5)}</div>
   ${rivalTickerList().length ? `<div class="section-title"><h3>Your rivals</h3><a href="#watch">Competitor Watch →</a></div><div id="mRivals" class="mk-tiles">${skeleton(5)}</div>` : ""}
   ${profile.stock_tickers.length ? `<div class="section-title"><h3>Your watchlist</h3><a href="#profile">Edit</a></div><div id="mWatch" class="mk-tiles">${skeleton(3)}</div>` : ""}
@@ -909,7 +925,7 @@ async function loadStock() {
   clearTimeout(t);
   if (!$("stkBody") || sym !== stockSym || range !== stockRange) return;
   box.classList.remove("stk-busy");
-  if (d.error) { stkShape = null; stk = null; box.innerHTML = `<p class="empty">No price history for this period right now. Try another period, or open Yahoo Finance below.</p>`; return; }
+  if (d.error || !Array.isArray(d.points) || !d.points.length) { stkShape = null; stk = null; box.innerHTML = `<p class="empty">No price history for this period right now. Try another period, or open Yahoo Finance below.</p>`; return; }
   stockData = d;
   $("stkSub").textContent = [d.symbol, d.exchange, d.currency].filter(Boolean).join(" · ");
   const pts = d.points, W_ = 640, H = 220, padT = 12, padB = 8;
@@ -1021,7 +1037,7 @@ function scrubStock() {
 // Listed rivals from Competitor Watch, the reader's own company first.
 function rivalTickerList() {
   const l = (profile.watch || []).filter(c => c.ticker).map(c => [c.ticker, W.names(c)[0]]);
-  if (l.length && profile.company_ticker && !profile.sample) l.unshift([profile.company_ticker, `${profile.company} (you)`]);
+  if (profile.company_ticker && !profile.sample) l.unshift([profile.company_ticker, `${profile.company} (you)`]);
   return l;
 }
 const privateRivals = () => (profile.watch || []).filter(c => !c.ticker).map(c => W.names(c)[0]);
@@ -1074,6 +1090,8 @@ function tickerName(sym, fallback) {
   if (w) return W.names(w)[0];
   if (profile.company_ticker === sym) return profile.company;
   const f = String(fallback || sym).replace(/\s*\[[^\]]*\]|\bFPO\b|\bN$/g, "").replace(/\.$/, "").trim();
+  // A ticker stays a ticker ("TCS.NS"); a shouted company name ("TATA STEEL") is put in title case.
+  if (/^[\^A-Z0-9]+([.=-][A-Z0-9]+)?$/.test(f)) return f;
   return /^[A-Z0-9 .&'-]+$/.test(f) ? f.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()) : f;
 }
 
@@ -1097,15 +1115,17 @@ PAGES.earnings = () => `
   <div id="finBox" style="margin-top:8px">${skeleton(6)}</div>
   <p class="note">Figures from Yahoo Finance's fundamentals data, as reported in each company's latest quarter. Some companies report in a different currency from their share listing. Growth is year on year. Margins are calculated here from the reported figures.</p>${foot()}`;
 
+let finSeq = 0;
 async function fillEarnings(force) {
   const box = $("finBox"); if (!box) return;
-  const syms = finTickers();
+  const syms = finTickers(), my = ++finSeq;
   try {
     // Results come 12 companies at a time.
     const parts = []; for (let i = 0; i < syms.length; i += 12) parts.push(syms.slice(i, i + 12));
     const [fs, q] = await Promise.all([Promise.all(parts.map(p => getJSON(`/api/fundamentals?s=${encodeURIComponent(p.join(","))}`).catch(() => ({ companies: p.map(symbol => ({ symbol, error: "unavailable" })) })))), fetchQuotes(syms, force).catch(() => [])]);
     const f = { companies: fs.flatMap(x => x.companies || []) };
-    if (!$("finBox")) return;
+    if (!$("finBox") || my !== finSeq) return;
+    if (f.companies.length && f.companies.every(c => c.error === "unavailable")) throw new Error("all failed");
     finRows = f.companies.map(c => {
       const qq = q.find(x => x.symbol === c.symbol) || {};
       const name = tickerName(c.symbol, qq.name && !/^\^/.test(qq.name) ? qq.name : c.symbol);
@@ -1131,7 +1151,9 @@ async function fillEarnings(force) {
 
 // One table: every company on one row, so growth and margins can be compared at a glance. Bars show size of each figure.
 function finSummary(rows) {
-  const ok = rows.filter(r => r.ok), me = ok.find(r => r.symbol === profile.company_ticker);
+  // You against your rivals only; stocks on your personal watchlist aren't competitors.
+  const rivalSyms = new Set(rivalTickerList().map(x => x[0]));
+  const ok = rows.filter(r => r.ok && rivalSyms.has(r.symbol)), me = ok.find(r => r.symbol === profile.company_ticker);
   if (!me || ok.length < 3) return "";
   const rank = (k, hi = true) => { const v = ok.filter(r => r[k] != null).sort((a, b) => hi ? b[k] - a[k] : a[k] - b[k]); const i = v.indexOf(me); return i < 0 ? null : [i + 1, v.length]; };
   const line = (label, k) => { const r = rank(k); if (!r || me[k] == null) return ""; const [i, n] = r; const pos = i === 1 ? "the best" : i === n ? "the lowest" : i <= Math.ceil(n / 3) ? "near the top" : i > n - Math.ceil(n / 3) ? "near the bottom" : "mid-pack";
@@ -1193,13 +1215,15 @@ async function fillRates() {
     const top = Math.max(...banks.map(b => parseFloat(String(b.rate).split(/[–-]/).pop()) || 0), 1);
     const soon = banks.map(b => ({ b, d: days(b) })).filter(x => x.d != null && x.d >= 0).sort((a, b) => a.d - b.d);
     const groups = []; soon.forEach(x => { const g = groups.find(g => g.k === shortDate(x.b.next)); g ? g.b.push(x.b) : groups.push({ k: shortDate(x.b.next), d: x.d, b: [x.b] }); });
-    const order = [...banks].sort((a, b) => (days(a) ?? 999) - (days(b) ?? 999));
+    // Upcoming decisions first; ones that have just happened (awaiting the daily update) go last.
+    const sortDay = b => { const d = days(b); return d == null ? 999 : d < 0 ? 1000 - d : d; };
+    const order = [...banks].sort((a, b) => sortDay(a) - sortDay(b));
     box.innerHTML = (groups.length ? `<div class="rsoon"><span class="rsoon-h">Next decisions</span>${groups.map(g => `<span class="rchip${g.d <= 7 ? " hot" : ""}"><b>${esc(g.k)}</b>${esc(g.b.map(b => b.short).join(", "))}<small>${esc(inTxt(g.d))}</small></span>`).join("")}</div>` : "")
       + `<div class="rgrid">${order.map(b => { const v = parseFloat(String(b.rate).split(/[–-]/).pop()) || 0, d = days(b);
         return `<article class="rcard r-${esc(b.dir)}">
           <header><span class="rflag" aria-hidden="true">${FLAG[b.id] || ""}</span><div><b>${esc(b.short)}</b><small>${esc(b.bank)}</small></div><span class="tag ${b.dir === "up" ? "t-up" : b.dir === "down" ? "t-down" : "t-flat"}">${b.dir === "up" ? "▲ Raised" : b.dir === "down" ? "▼ Cut" : "■ On hold"}</span></header>
           <div class="rbig">${esc(b.rate)}<small>${esc(b.measure)}</small></div>
-          <dl><div><dt>Last move</dt><dd>${esc(b.last)}</dd></div><div><dt>Next decision</dt><dd>${esc(b.next)}${d != null && d >= 0 ? ` <span class="${d <= 7 ? "tnew" : "meta"}">· ${esc(inTxt(d))}</span>` : ""}</dd></div></dl>
+          <dl><div><dt>Last move</dt><dd>${esc(b.last)}</dd></div><div><dt>Next decision</dt><dd>${esc(b.next)}${d != null && d >= 0 ? ` <span class="${d <= 7 ? "tnew" : "meta"}">· ${esc(inTxt(d))}</span>` : d != null ? ` <span class="meta">· decided, update due</span>` : ""}</dd></div></dl>
           <p class="rstance"><span class="meta">Stance</span> ${esc(b.stance)}</p>
           <p class="latest" id="lat-${esc(b.id)}"><span class="meta">Latest headline…</span></p>
           <a class="rsrc" href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.source)} ↗</a>
@@ -1283,17 +1307,17 @@ async function fillFx(force) {
 }
 async function fillRegion(force) {
   const box = $("regionBox"); if (!box) return;
-  const r = REGIONS.find(x => x.id === region);
+  const id = region, r = REGIONS.find(x => x.id === id);
   box.innerHTML = `<div class="section-title"><h3>${esc(r.name)}</h3><button data-act="regionai">Brief me on it</button></div>
     <div class="mk-grid" id="regionMk">${r.mk.map(([, n]) => `<div class="mk"><span class="mk-n">${esc(n)}</span><b class="mk-p">–</b></div>`).join("")}</div>
     <h4 class="sub-h">Latest headlines</h4><div id="regionNews">${skeleton(5)}</div>`;
   fetchQuotes(r.mk.map(m => m[0]), force).then(qs => {
-    const el = $("regionMk"); if (!el) return;
+    const el = $("regionMk"); if (!el || region !== id) return;
     el.innerHTML = r.mk.map(([s, n]) => { const q = qs.find(x => x.symbol === s) || {}; return `<button class="mk" data-act="stock" data-s="${esc(s)}" data-n="${esc(n)}"><span class="mk-n">${esc(n)}</span><b class="mk-p">${q.price != null ? fmt(q.price) : "–"}</b>${q.price != null ? `<span class="mk-c">${chg(q)}</span>` : ""}</button>`; }).join("");
   }).catch(() => {});
   try {
-    const res = await fetchDesk(`region-${region}`, force); deskCache[`region-${region}`] = res;
-    const el = $("regionNews"); if (!el) return;
+    const res = await fetchDesk(`region-${id}`, force); deskCache[`region-${id}`] = res;
+    const el = $("regionNews"); if (!el || region !== id) return;
     const items = deskItems(res).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 10);
     el.innerHTML = items.length ? `<ul class="stories">${items.map(it => storyLi({ ...it, why: String(it.label || "").replace(/^[^:]*:\s*/, "").replace(/^\w/, c => c.toUpperCase()) })).join("")}</ul>` : `<p class="empty">No fresh headlines for this region.</p>`;
   } catch { const el = $("regionNews"); if (el) el.innerHTML = `<p class="empty">Couldn't load news for this region.</p>`; }
@@ -1354,12 +1378,13 @@ function renderDeals(res) {
   const pick = { all: () => true, india: d => d.india, global: d => !d.india, mine: d => !!d.mine, funding: d => d.kind === "Funding" || d.kind === "IPO", ma: d => ["Acquisition", "Merger", "Stake"].includes(d.kind) }[dealFilter] || (() => true);
   const rows = dealRows.filter(pick), total = arr => arr.reduce((s, d) => s + (d.kind === "In talks" ? 0 : d.usd), 0);
   const india = dealRows.filter(d => d.india), mine = dealRows.filter(d => d.mine), top = dealRows[0];
+  const money = v => v > 0 ? usd(v) : "–";
   const stat = (k, v, sub) => `<div class="dstat"><span class="kicker">${k}</span><b>${v}</b><small>${sub}</small></div>`;
   const chip = (id, l, n) => `<button data-act="dealf" data-f="${id}" aria-pressed="${dealFilter === id}">${l}${n != null ? ` <small>${n}</small>` : ""}</button>`;
   box.innerHTML = (dealRows.length ? `<div class="dstats">
-      ${stat("This week", usd(total(dealRows)), `${dealRows.length} deals with a disclosed value`)}
-      ${stat("Biggest", top ? usd(top.usd) : "–", top ? esc(W.cleanTitle(top.title)).slice(0, 70) + (W.cleanTitle(top.title).length > 70 ? "…" : "") : "")}
-      ${stat("In India", usd(total(india)), `${india.length} deals`)}
+      ${stat("This week", money(total(dealRows)), `${dealRows.length} deals with a disclosed value`)}
+      ${stat("Biggest", top ? usd(top.usd) : "–", top ? esc(W.cleanTitle(top.title).slice(0, 70)) + (W.cleanTitle(top.title).length > 70 ? "…" : "") : "")}
+      ${stat("In India", money(total(india)), `${india.length} deals`)}
       ${stat("Your field", String(mine.length), mine.length ? "deals involving your rivals or industry" : "none this week")}
     </div>
     <div class="seg dseg" role="group" aria-label="Show">${chip("all", "All", dealRows.length)}${chip("mine", "Your field", mine.length)}${chip("india", "India", india.length)}${chip("global", "Global", dealRows.length - india.length)}${chip("ma", "M&amp;A")}${chip("funding", "Funding &amp; IPOs")}</div>
@@ -1524,6 +1549,7 @@ const headList = (title, items, n = 5) => !items.length ? "" : `<div class="sect
 
 async function fillReport() {
   const box = $("reportBox"); if (!box) return;
+  reportText = "";
   const id = reportId, text = [`${REPORTS[id].name}, ${profile.company}, ${P.today()}`];
   const add = (h, lines) => { text.push("", h.toUpperCase(), ...lines); };
   let html = "";
@@ -1769,11 +1795,15 @@ async function fetchWatch(force) {
   return res;
 }
 
+let watchSeq = 0;
 async function fillWatch(force) {
   if (!$("watchBox")) return;
+  const my = ++watchSeq;
   if (!coData) coData = await getJSON("/data/companies.json").catch(() => ({ companies: [] }));
-  try { watchData = await fetchWatch(force); } catch { watchData = { items: [], failed: [] }; }
-  renderWatch();
+  let d; try { d = await fetchWatch(force); } catch { d = { items: [], failed: [] }; }
+  // Only the latest request draws, so a slow 30-day search can't replace the 7-day results you asked for after it.
+  if (my !== watchSeq) return;
+  watchData = d; renderWatch();
 }
 
 function renderWatch() {
@@ -1806,7 +1836,7 @@ function renderWatch() {
       <ul class="kp">${still.map(ci => { const c = list[ci]; return `<li>${logo(c.site, 28)}<div><b>${esc(W.names(c)[0])}</b><span>${c.site ? `<a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>` : "Private company"}</span></div>
         <button class="btn small ghost" data-act="watchone" data-ci="${ci}">What are they up to?</button></li>`; }).join("")}</ul>`;
   }
-  box.innerHTML = html + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="refresh">Refresh</button> · <button class="linkbtn" data-act="watchshare">Share this list</button></p>`;
+  box.innerHTML = html + `<p class="meta" style="margin-top:14px"><button class="linkbtn" data-act="watchshare">Share this list</button></p>`;
 }
 
 // Quotes for every listed rival (and the reader's own company), in batches of 16.
@@ -1843,9 +1873,15 @@ async function fillWatchMoves(force) {
 // Rivals are added by searching: type a name, pick it, and its website and ticker fill in. Pasting a list still works.
 let editList = [];
 // Who each rival is: leaders, India presence, labs, customers, and its latest story.
+// A rival's profile: by website when we have one, otherwise by name, where one name must be the other
+// plus whole extra words ("Eurofins" and "Eurofins Scientific"), never just a shared first word ("Charles").
 function coProfile(c) {
-  const all = (coData && coData.companies) || [], site = String(c.site || "").toLowerCase(), k = String(W.names(c)[0] || c.name || "").toLowerCase();
-  return all.find(x => site && x.site === site) || all.find(x => x.name.toLowerCase() === k || k.startsWith(x.name.toLowerCase().split(" ")[0] + " ") || x.name.toLowerCase().startsWith(k));
+  const all = (coData && coData.companies) || [], site = String(c.site || "").toLowerCase().replace(/^www\./, "");
+  if (site) { const bySite = all.find(x => x.site === site); if (bySite) return bySite; }
+  const norm = n => String(n || "").toLowerCase().replace(/\b(limited|ltd|inc|plc|sa|ag|group|holdings|corporation|corp)\b\.?/g, "").replace(/\s+/g, " ").trim();
+  const k = norm(W.names(c)[0] || c.name); if (!k) return null;
+  const hit = all.find(x => { const n = norm(x.name); return n === k || n.startsWith(k + " ") || k.startsWith(n + " "); });
+  return hit && (!site || !hit.site || hit.site === site) ? hit : null;
 }
 function profileCard(c, latest, own, ci) {
   const pr = coProfile(c), name = pr ? pr.name : W.names(c)[0], site = c.site || (pr && pr.site) || "";
@@ -1903,7 +1939,10 @@ function watchEditSheet(text) {
         const b = e.target.closest("[data-pick]"); if (!b) return;
         const r = b.dataset.pick === "typed" ? { name: q, site: "", symbol: "" } : rs[+b.dataset.pick];
         if (editList.length >= W.WATCH_MAX) { $("watchErr").textContent = `That's ${W.WATCH_MAX} already. Remove one first.`; return; }
-        if (!editList.some(c => c.name.toLowerCase() === r.name.toLowerCase())) editList.push({ name: r.name.slice(0, 80), site: r.site || "", ticker: r.symbol || "" });
+        const dup = editList.find(c => c.name.toLowerCase() === r.name.toLowerCase() || (r.symbol && c.ticker === r.symbol) || (r.site && c.site === r.site));
+        if (dup) { $("watchErr").textContent = `${W.names(dup)[0]} is already in your list.`; inp.value = ""; box.innerHTML = ""; return; }
+        $("watchErr").textContent = "";
+        editList.push({ name: r.name.slice(0, 80), site: r.site || "", ticker: r.symbol || "" });
         inp.value = ""; box.innerHTML = ""; drawEditRows(); inp.focus();
       };
     }, 250);
@@ -1918,7 +1957,8 @@ function drawEditRows(sync = true) {
 }
 
 function saveWatch(list, own) {
-  setProfile({ ...profile, watch: list, company_ticker: own != null ? own : profile.company_ticker });
+  // The saved list is now the rivals list: the setup card's competitors no longer fill in when it's empty.
+  setProfile({ ...profile, watch: list, competitors: list.map(c => W.names(c)[0]), company_ticker: own != null ? own : profile.company_ticker });
 }
 
 // A shared link like #watchset=... loads a list onto this phone.
@@ -1943,17 +1983,19 @@ let shownAt = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && team) syncTeam();
   if (document.visibilityState !== "visible" || Date.now() - shownAt < NEWS_TTL) return;
-  if (route === "front" || route === "watch" || route === "rates" || route.startsWith("desk-")) go();
+  if (route === "front" || route === "watch" || route === "rates" || route.startsWith("desk-")) { const y = scrollY; go(); requestAnimationFrame(() => scrollTo(0, y)); }
 });
 setInterval(() => { const t = $("refT"); if (t) t.textContent = `Updated ${timeAgo(shownAt)}`; }, 30000);
 function go() {
   shownAt = Date.now();
+  if (mTimer && !/^markets/.test((location.hash || "").slice(1))) { clearInterval(mTimer); mTimer = null; }
   let r = (location.hash || "").replace(/^#/, "") || (profile ? "front" : "setup");
   if (r.startsWith("join=")) { joinCode = r.slice(5).replace(/[^A-Za-z0-9_-]/g, ""); r = "join"; }
   if (r.startsWith("copy=")) { try { copyData = JSON.parse(unb64u(r.slice(5))); } catch { copyData = null; } r = "copy"; }
   if (!profile && (NEEDS_PROFILE.has(r) || r.startsWith("desk-"))) r = "setup";
   if (RETIRED.has(r)) { history.replaceState(null, "", "#desks"); r = "desks"; }
   if (r.startsWith("desk-")) { const old = r.slice(5), now = LEGACY[old] || old; if (now === "rivals") { history.replaceState(null, "", "#watch"); r = "watch"; } else if (now !== old) { history.replaceState(null, "", `#desk-${now}`); r = `desk-${now}`; } }
+  if (r.startsWith("desk-") && !DESKS.some(d => d.id === r.slice(5))) { history.replaceState(null, "", "#desks"); r = "desks"; }
   route = r; REG = [];
   const html = r.startsWith("desk-") ? deskPage(r.slice(5)) : (PAGES[r] || PAGES[profile ? "front" : "setup"])();
   const refresh = profile && !["setup", "manual", "profile"].includes(r) ? `<div class="refbar"><span class="meta" id="refT">Updated just now</span><button class="refbtn" data-act="refreshall" aria-label="Refresh news and prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh</button></div>` : "";
@@ -2111,7 +2153,7 @@ function setProfile(p, sync = true) {
   if (pend && pend.list && !(p.watch || []).length) { p = { ...p, watch: pend.list, company_ticker: p.company_ticker || pend.own || "" }; try { localStorage.removeItem("dossier.pendingWatch"); } catch {} }
   profile = p; store(KEY, p);
   Object.keys(memo).forEach(k => delete memo[k]);
-  try { Object.keys(sessionStorage).filter(k => k.startsWith("desk:")).forEach(k => sessionStorage.removeItem(k)); } catch {}
+  try { Object.keys(sessionStorage).filter(k => k.startsWith(CACHE_V)).forEach(k => sessionStorage.removeItem(k)); } catch {}
 }
 
 // ---------- events ----------
@@ -2125,7 +2167,7 @@ view.addEventListener("click", e => {
   else if (a === "len") { prefs.len = b.dataset.len; savePrefs(); view.querySelectorAll("[data-act=len]").forEach(x => x.setAttribute("aria-pressed", x.dataset.len === prefs.len));
     const btn = view.querySelector("[data-act=brief]"); if (btn) { const L = P.LENGTHS[prefs.len]; btn.textContent = `Brief me in ${L.label === "Deep dive" ? "depth" : L.label}`; } }
   else if (a === "brief") briefNow(b);
-  else if (a === "desk") { const d = DESKS.find(x => x.id === b.dataset.id); launch(P.deskBrief(profile, d, forPrompt(deskCache[d.id] ? deskItems(deskCache[d.id]) : [])), d.name); }
+  else if (a === "desk") { const d = DESKS.find(x => x.id === b.dataset.id); launch(P.deskBrief(profile, d, forPrompt(deskCache[d.id] ? deskItems(deskCache[d.id]) : [])), d.id === "city" ? (profile.city || d.name) : d.name); }
   else if (a === "compare") launch(P.compare(profile), `${profile.company} vs rivals`);
   else if (a === "week") launch(P.week(profile), "Your week ahead");
   else if (a === "group") launch(P.group(forPrompt(frontCache.filter(i => ["economy", "tech"].includes(i.desk)))), "Today's group brief", "Your AI writes a WhatsApp-ready message. Check it before you forward it.");
@@ -2158,7 +2200,7 @@ view.addEventListener("click", e => {
   else if (a === "watchone") { const c = watchList()[+b.dataset.ci]; if (c) launch(P.rivalBrief(profile, `${W.names(c).join(" / ")}${c.site ? ` (${c.site})` : ""}`, watchDays), `What ${W.names(c)[0]} has been up to`); }
   else if (a === "watchdays") { watchDays = +b.dataset.d; go(); }
   else if (a === "watchview") { watchView = b.dataset.v; const y = scrollY; go(); scrollTo(0, y); }
-  else if (a === "watchedit") watchEditSheet(W.watchText(profile.watch));
+  else if (a === "watchedit") watchEditSheet(W.watchText(watchList()));
   else if (a === "watchaifill") launch(P.watchList(profile), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list.");
   else if (a === "watchshare") { copyText(W.importLink(location.origin, profile.watch, profile.company_ticker)); toast("Link copied. Anyone who opens it gets this rivals list.", 4200); }
   else if (a === "dealsai") launch(P.dealsBrief(profile, forPrompt(deskCache.deals ? deskItems(deskCache.deals) : [])), "Deals, explained for you");
@@ -2169,10 +2211,12 @@ view.addEventListener("click", e => {
   else if (a === "preset") { const pr = LAB.PRESETS.find(x => x.id === b.dataset.id); labS = { ...pr.s }; labName = pr.name; go(); }
   else if (a === "labai") launch(P.labBrief(profile, labB, labS, LAB.run(labB, labS), labName), "Stress test, explained");
   else if (a === "costai") launch(P.costBrief(profile, costData), "Where to build your team");
-  else if (a === "report") { reportId = b.dataset.id; go(); }
+  else if (a === "report") { reportId = b.dataset.id; reportText = ""; go(); }
+  else if (a === "reportai" && !reportText) toast("Still building the report…");
+  else if (a === "reportcopy" && !reportText) toast("Still building the report…");
   else if (a === "reportai") launch(P.reportBrief(profile, REPORTS[reportId].name, reportText), REPORTS[reportId].name);
   else if (a === "reportcopy") { copyText(reportText); toast("Report copied as text."); logAct(`Copied ${REPORTS[reportId].name}`); }
-  else if (a === "hide") { hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} const li = b.closest("li"); if (li) li.remove(); toast("Hidden. It won't show again on this phone."); }
+  else if (a === "hide") { hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} const li = b.closest("li"); if (li) li.remove(); if (route === "front") renderFront(); toast("Hidden. It won't show again on this phone."); }
   else if (a === "cityf") { expCity = expCity === b.dataset.c ? "" : b.dataset.c; renderExpansion(); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
