@@ -472,6 +472,7 @@ const foot = () => `<div class="foot">Headlines are found through Google News an
 const PAGES = {};
 
 PAGES.setup = () => `
+  <div class="setup-grid"><div class="setup-hero">
   <div class="welcome">
     <div class="kicker">Welcome</div>
     <h2>Your morning brief, written around you.</h2>
@@ -482,8 +483,17 @@ PAGES.setup = () => `
       <div><b>Private</b>No sign-up. Saved only on your phone.</div>
     </div>
   </div>
-  <hr class="rule double">
-  <h3>Set up in two minutes</h3>
+  <ul class="inside" aria-label="What's inside">
+    <li><b>Front page</b><span>The biggest stories for you, newest first, with a two-minute brief.</span></li>
+    <li><b>Rivals</b><span>Every move by the companies you compete with, plus who runs them.</span></li>
+    <li><b>Your industry</b><span>Regulation, deals, expansions and launches across your sector.</span></li>
+    <li><b>Markets and rates</b><span>Live prices, currencies, central bank decisions and results.</span></li>
+    <li><b>Team</b><span>Send one link and your team sees exactly what you see.</span></li>
+  </ul>
+  </div>
+  <section class="setup-card" aria-labelledby="setupH">
+  <hr class="rule double setup-hr">
+  <h3 id="setupH">Set up in two minutes</h3>
   <ol class="steps">
     <li><h4>Pick your AI app</h4><p>The one you already use. You can change it any time.</p>
       <div class="pick" role="group" aria-label="AI app">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div></li>
@@ -491,13 +501,14 @@ PAGES.setup = () => `
       <div class="how"><b>On a computer:</b> open your LinkedIn profile, tap <b>More</b> (or <b>Resources</b>), then <b>Save to PDF</b>.</div>
       <div class="how"><b>On a phone:</b> take 2 or 3 screenshots of your LinkedIn profile: the top, About and Experience.</div></li>
     <li><h4>Let your AI read it</h4><p>We copy a setup message and open your AI. Attach the PDF or screenshots, then send.</p>
-      <button class="btn" data-act="setupgo">Copy message &amp; open&nbsp;<span id="provName">${esc((PROVIDERS.find(p => p.id === prefs.provider) || PROVIDERS[0]).name)}</span></button></li>
+      <button class="btn" data-act="setupgo">Copy message &amp; open<span id="provName">${esc((PROVIDERS.find(p => p.id === prefs.provider) || PROVIDERS[0]).name)}</span></button></li>
     <li><h4>Paste the reply here</h4><p>Your AI replies with a short profile card. Copy all of it and paste below.</p>
       <textarea class="in" id="card" placeholder='{ "name": "...", "role": "...", ... }' aria-label="Profile card from your AI"></textarea>
       <div class="err" id="cardErr" role="alert"></div>
       <div class="btnrow" style="margin-top:12px"><button class="btn" data-act="savecard">Save my profile</button></div></li>
   </ol>
   <p class="meta" style="margin-top:6px">Prefer not to use LinkedIn? <button class="linkbtn" data-act="manual">Fill it in by hand</button> · or <button class="linkbtn" data-act="sample">look around with a sample profile</button></p>
+  </section></div>
   ${foot()}`;
 
 PAGES.front = () => {

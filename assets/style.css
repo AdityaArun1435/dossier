@@ -935,3 +935,24 @@ html.sheet-open,html.sheet-open body{overflow:hidden}
 .tagbox .tag-in{flex:1 1 160px;min-width:120px;border:0;background:none;box-shadow:none;padding:6px 4px;margin:0;outline:none}
 .tagbox .tag-r{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;box-shadow:0 10px 28px rgba(0,0,0,.14)}
 @media (pointer:coarse){.tag-x{width:32px;height:32px}}
+
+/* Setup page: two columns on laptops and desktops */
+.inside{display:none}
+@media (min-width:1024px){
+  .page-setup{max-width:1240px;padding-top:28px}
+  body:has(.page-setup) .mast{max-width:1240px;padding-left:44px;padding-right:44px}
+  .setup-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:56px;align-items:start;margin-top:12px}
+  .setup-hero{position:sticky;top:28px}
+  .setup-hero .welcome{text-align:left;padding-top:8px}
+  .setup-hero .welcome h2{font-size:clamp(40px,3.6vw,54px);line-height:1.06;letter-spacing:-.015em;max-width:12em}
+  .setup-hero .welcome .lede{margin:16px 0 0;max-width:34em;font-size:18px}
+  .setup-hero .promise{grid-template-columns:repeat(3,1fr);margin-top:28px}
+  .inside{display:block;list-style:none;margin:30px 0 0;padding:0;border-top:2px solid var(--ink)}
+  .inside li{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:12px 0;border-bottom:1px solid var(--rule);font-size:14.5px;color:var(--ink2)}
+  .inside b{font:600 16px var(--serif);color:var(--ink)}
+  .setup-card{background:var(--card);border:1px solid var(--rule);border-radius:18px;padding:30px 34px 22px;box-shadow:0 1px 0 rgba(0,0,0,.02),0 18px 40px -24px rgba(0,0,0,.18)}
+  .setup-card .setup-hr{display:none}
+  .setup-card>h3{margin-top:0;font-size:24px}
+  .setup-card .pick{flex-wrap:wrap}
+  .setup-card textarea.in{min-height:130px}
+}
