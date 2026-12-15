@@ -301,9 +301,14 @@ $("sheet").addEventListener("click", e => {
     const list = W.parseWatch($("watchText").value);
     const own = $("ownTicker").value.trim().toUpperCase();
     if (!list.length && $("watchText").value.trim()) { $("watchErr").textContent = "Couldn't read that. Put one rival per line, like: Eurofins | eurofins.com | ERF.PA"; return; }
+    if (watchIntoForm && $("editForm")) {
+      $("f_watch").value = W.watchText(list); $("formChips").innerHTML = wchipsHtml(list);
+      if ($("f_company_ticker")) $("f_company_ticker").value = own;
+      closeSheet(); toast(list.length ? `${list.length} ${list.length === 1 ? "rival" : "rivals"} added. Save the form to keep ${list.length === 1 ? "it" : "them"}.` : "Rivals cleared. Save the form to keep it."); return;
+    }
     saveWatch(list, own); closeSheet(); go(); toast(list.length ? `Watching ${list.length} rivals.` : "List cleared."); return;
   }
-  if (sa && sa.dataset.sact === "watchaifill") { closeSheet(); launch(P.watchList(profile), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list."); return; }
+  if (sa && sa.dataset.sact === "watchaifill") { closeSheet(); launch(P.watchList(profile || normalise({ company: ($("f_company") || {}).value, industry: ($("f_industry") || {}).value, country: ($("f_country") || {}).value })), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list."); return; }
   const b = e.target.closest("[data-prov]");
   if (b && pending) { const p = pending, t = pendingTitle; closeSheet(); pendingTitle = t; sendTo(b.dataset.prov, p); }
 });
@@ -1709,12 +1714,73 @@ PAGES.profile = () => `
   <div class="btnrow" style="margin-top:12px"><a class="btn ghost" href="#setup">Redo from LinkedIn</a><button class="btn ghost" data-act="clear">Clear my data</button></div>
   ${install()}${foot()}`;
 
+// Tag boxes: type one thing, press Enter, it becomes a chip. Tickers get a company search.
+const TAG_HINT = { sector_keywords: "e.g. pharmaceutical testing", clients_or_partners: "e.g. Sun Pharma", people: "e.g. Rickard Olofsson (ALS)",
+  regions: "e.g. Asia Pacific", name_clashes: "e.g. motor neurone disease", stock_tickers: "Search a company, e.g. Infosys", focus: "e.g. USFDA inspections" };
+const TAG_SEARCH = { stock_tickers: "tick" };
+const wchipsHtml = list => (list || []).map(c => `<span class="wchip">${c.site ? logo(c.site, 16) : ""}${esc(W.names(c)[0])}</span>`).join("") || `<span class="meta">None yet</span>`;
+function tagboxHtml(k, items) {
+  return `<div class="tagbox"${TAG_SEARCH[k] ? ` data-search="${TAG_SEARCH[k]}"` : ""}>
+    <ul class="tags" aria-live="polite">${items.map(tagChip).join("")}</ul>
+    <input class="in tag-in" id="f_${k}" placeholder="${esc(TAG_HINT[k] || "Type and press Enter")}" autocomplete="off" enterkeyhint="done">
+    ${TAG_SEARCH[k] ? `<ul class="cpick-r tag-r" role="listbox"></ul>` : ""}
+    <input type="hidden" name="${k}" value="${esc(items.join("\n"))}"></div>`;
+}
+const tagChip = t => `<li class="tag"><span>${esc(t)}</span><button type="button" class="tag-x" aria-label="Remove ${esc(t)}">×</button></li>`;
+function tagSync(box) { box.querySelector("input[type=hidden]").value = [...box.querySelectorAll(".tag span")].map(x => x.textContent).join("\n"); }
+function tagAdd(box, raw) {
+  // A pasted list still works: split on commas outside brackets, semicolons and new lines.
+  const parts = String(raw || "").split(/[;\n]|,(?![^()]*\))/).map(x => x.trim().replace(/\s+/g, " ")).filter(Boolean);
+  if (!parts.length) return;
+  const have = new Set([...box.querySelectorAll(".tag span")].map(x => x.textContent.toLowerCase()));
+  const ul = box.querySelector(".tags");
+  for (let t of parts) {
+    t = t.slice(0, 80); if (box.dataset.search === "tick") t = t.toUpperCase();
+    if (have.has(t.toLowerCase()) || ul.children.length >= 24) continue;
+    have.add(t.toLowerCase()); ul.insertAdjacentHTML("beforeend", tagChip(t));
+  }
+  tagSync(box);
+}
+function tagCommit(inp) { const box = inp.closest(".tagbox"); if (!box || !inp.value.trim()) return; tagAdd(box, inp.value); inp.value = ""; const r = box.querySelector(".tag-r"); if (r) r.innerHTML = ""; }
+let tagT = null, tagSeq = 0;
+function tagSearch(inp) {
+  const box = inp.closest(".tagbox"), r = box.querySelector(".tag-r"), q = inp.value.trim();
+  clearTimeout(tagT); if (q.length < 2) { r.innerHTML = ""; return; }
+  tagT = setTimeout(async () => {
+    const my = ++tagSeq; const d = await getJSON(`/api/search?q=${encodeURIComponent(q)}`).catch(() => ({ results: [] }));
+    if (my !== tagSeq || inp.value.trim() !== q) return;
+    const rs = (d.results || []).filter(x => x.symbol).slice(0, 6);
+    r.innerHTML = rs.map(x => `<li><button type="button" data-tag="${esc(x.symbol)}">${x.site ? logo(x.site, 22) : ""}<span><b>${esc(x.name)}</b><small>${esc([x.symbol, x.exchange].filter(Boolean).join(" · "))}</small></span></button></li>`).join("");
+  }, 250);
+}
+view.addEventListener("keydown", e => {
+  const inp = e.target.closest && e.target.closest(".tag-in"); if (!inp) return;
+  if (e.key === "Enter" || (e.key === "," && !/\([^)]*$/.test(inp.value))) { e.preventDefault(); tagCommit(inp); }
+  else if (e.key === "Backspace" && !inp.value) { const last = inp.closest(".tagbox").querySelector(".tag:last-child"); if (last) { last.remove(); tagSync(inp.closest(".tagbox")); } }
+});
+view.addEventListener("input", e => { const inp = e.target.closest && e.target.closest(".tag-in"); if (inp && inp.closest(".tagbox").dataset.search) tagSearch(inp); });
+view.addEventListener("paste", e => {
+  const inp = e.target.closest && e.target.closest(".tag-in"); if (!inp) return;
+  const t = (e.clipboardData || window.clipboardData).getData("text");
+  if (/[,;\n]/.test(t)) { e.preventDefault(); tagAdd(inp.closest(".tagbox"), inp.value + t); inp.value = ""; }
+});
+view.addEventListener("focusout", e => { const inp = e.target.closest && e.target.closest(".tag-in"); if (inp) setTimeout(() => { if (document.activeElement !== inp && !inp.closest(".tagbox").contains(document.activeElement)) tagCommit(inp); }, 150); });
+view.addEventListener("click", e => {
+  const x = e.target.closest(".tag-x");
+  if (x) { const box = x.closest(".tagbox"); x.closest(".tag").remove(); tagSync(box); box.querySelector(".tag-in").focus(); return; }
+  const pick = e.target.closest("[data-tag]");
+  if (pick) { const box = pick.closest(".tagbox"), inp = box.querySelector(".tag-in"); tagAdd(box, pick.dataset.tag); inp.value = ""; box.querySelector(".tag-r").innerHTML = ""; inp.focus(); }
+  const tb = e.target.closest(".tagbox"); if (tb && e.target === tb) tb.querySelector(".tag-in").focus();
+});
+
 function editForm(setupMode) {
   const p = profile || normalise({});
-  return `<form id="editForm" novalidate>${FIELDS.map(([k, label, type]) => `
+  return `<form id="editForm" novalidate>${FIELDS.filter(([k]) => k !== "competitors").map(([k, label, type]) => `
     <label class="f" for="f_${k}">${esc(label)}</label>
-    ${type === "watch" ? `<div class="wchips">${(p[k] || []).map(c => `<span class="wchip">${c.site ? logo(c.site, 16) : ""}${esc(W.names(c)[0])}</span>`).join("") || `<span class="meta">None yet</span>`}</div><button type="button" class="btn small ghost" data-act="watchedit" style="margin-top:8px">Add or remove rivals</button><textarea class="in" id="f_${k}" name="${k}" hidden>${esc(W.watchText(p[k]))}</textarea>` : `<input class="in" id="f_${k}" name="${k}" value="${esc(type === "list" ? (p[k] || []).join(", ") : p[k] || "")}" autocomplete="off">`}
-    ${type === "list" ? `<div class="hint">Separate with commas.</div>` : ""}`).join("")}
+    ${type === "watch" ? `<div class="wchips" id="formChips">${wchipsHtml(p[k])}</div><button type="button" class="btn small ghost" data-act="watchform" style="margin-top:8px">Add or remove rivals</button><textarea class="in" id="f_${k}" name="${k}" hidden>${esc(W.watchText(p[k]))}</textarea>`
+      : type === "list" ? tagboxHtml(k, p[k] || [])
+      : `<input class="in" id="f_${k}" name="${k}" value="${esc(p[k] || "")}" autocomplete="off">`}
+    ${type === "list" ? `<div class="hint">${TAG_SEARCH[k] ? "Search, then tap a company to add its stock." : "Type one and press Enter to add it."}</div>` : ""}`).join("")}
     <div class="err" id="editErr" role="alert"></div>
     <button class="btn block" style="margin-top:16px" type="submit">${setupMode ? "Save and open my Dossier" : "Save changes"}</button></form>`;
 }
@@ -1905,7 +1971,9 @@ function profilesHtml(list, items) {
     <div class="pgrid">${profileCard(me, null, true)}${cards.sort((a, b) => b.t - a.t).map(x => profileCard(x.c, newest(x.ci), false, x.ci)).join("")}</div>`;
 }
 const ranked1 = arr => [...arr].sort((a, b) => (b.time || 0) - (a.time || 0));
-function watchEditSheet(text) {
+let watchIntoForm = false;
+function watchEditSheet(text, intoForm = false) {
+  watchIntoForm = intoForm;
   editList = W.parseWatch(text);
   openSheet(`<h3 id="sheetTitle">Your rivals</h3>
     <p class="sub">Search for a company and tap it to add. Up to ${W.WATCH_MAX}.</p>
@@ -1915,7 +1983,7 @@ function watchEditSheet(text) {
       <p class="meta">One per line: <b>Name | website | ticker</b>. Website and ticker are optional.</p>
       <textarea class="in" id="watchText" style="min-height:160px;width:100%">${esc(text)}</textarea></details>
     <label class="f" for="ownTicker">Your company's ticker (optional, for comparison)</label>
-    <input class="in" id="ownTicker" value="${esc(profile.company_ticker || "")}" placeholder="e.g. ALQ.AX" autocomplete="off">
+    <input class="in" id="ownTicker" value="${esc(intoForm ? ($("f_company_ticker") || {}).value || "" : (profile && profile.company_ticker) || "")}" placeholder="e.g. ALQ.AX" autocomplete="off">
     <div class="err" id="watchErr" role="alert"></div>
     <div class="btnrow" style="margin-top:12px"><button class="btn" data-sact="watchsave">Save list</button><button class="btn ghost" data-sact="watchaifill">Ask my AI for the list</button></div>`);
   drawEditRows();
@@ -2196,6 +2264,7 @@ view.addEventListener("click", e => {
   else if (a === "watchdays") { watchDays = +b.dataset.d; go(); }
   else if (a === "watchview") { watchView = b.dataset.v; const y = scrollY; go(); scrollTo(0, y); }
   else if (a === "watchedit") watchEditSheet(W.watchText(watchList()));
+  else if (a === "watchform") watchEditSheet($("f_watch").value, true);
   else if (a === "watchaifill") launch(P.watchList(profile), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list.");
   else if (a === "watchshare") { copyText(W.importLink(location.origin, profile.watch, profile.company_ticker)); toast("Link copied. Anyone who opens it gets this rivals list.", 4200); }
   else if (a === "dealsai") launch(P.dealsBrief(profile, forPrompt(deskCache.deals ? deskItems(deskCache.deals) : [])), "Deals, explained for you");
@@ -2313,7 +2382,10 @@ view.addEventListener("submit", e => {
     if (!add.length) { $("peopleErr").textContent = "Add at least one name, like: Radhika Gupta (Edelweiss AMC)."; return; }
     const ppl = follow(add); go(); toast(`Following ${ppl.length} ${ppl.length === 1 ? "person" : "people"}.`);
   } else if (f.id === "editForm") {
-    const raw = {}; FIELDS.forEach(([k]) => (raw[k] = f.elements[k].value));
+    f.querySelectorAll(".tag-in").forEach(tagCommit);
+    const raw = {}; FIELDS.forEach(([k]) => (raw[k] = f.elements[k] ? f.elements[k].value : ""));
+    const wl = W.parseWatch(raw.watch);
+    raw.competitors = wl.length ? wl.map(c => W.names(c)[0]) : ((profile && profile.competitors) || []);
     const p = normalise({ ...raw, lensRole: profile ? profile.lensRole : undefined }); const m = missing(p);
     if (m.length) { $("editErr").textContent = `Please fill in: ${m.map(k => FIELDS.find(x => x[0] === k)[1].toLowerCase()).join(", ")}.`; return; }
     if (team) { team = { ...team, me: p.name, role: p.role }; store(TEAMK, team); }
