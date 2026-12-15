@@ -862,3 +862,21 @@ details.track[open] summary::after{content:"Hide"}
 .quick a{color:var(--ink);text-decoration:none;font-family:var(--serif);font-size:15.5px}
 .quick a:hover{text-decoration:underline}
 .quick .up{color:var(--up);font-weight:600}.quick .down{color:var(--down);font-weight:600}
+
+/* Team: card on the profile page, and the join page */
+.teamcard{background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--accent);border-radius:14px;padding:16px 18px;margin:18px 0 6px}
+.teamcard h3{margin:4px 0 4px;font:600 21px/1.2 var(--serif)}
+.teamcard .meta{margin:4px 0 8px}
+.tc-link{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tc-link .in{flex:1;min-width:220px;font-size:13px}
+.tc-new{display:grid;grid-template-columns:1fr;gap:4px 14px}
+@media (min-width:640px){.tc-new{grid-template-columns:1fr 1fr}}
+.tc-mem{list-style:none;margin:10px 0;padding:0}
+.tc-mem li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
+.tc-mem li>div{flex:1;min-width:0}
+.tc-mem small{display:block;color:var(--mute);font-size:12px}
+.tc-mem .x{border:0;background:none;font-size:18px;color:var(--mute);cursor:pointer;padding:2px 8px;border-radius:8px}
+.tc-mem .x.armed{font-size:12.5px;color:#fff;background:var(--down)}
+.joinbox{max-width:560px;margin:8vh auto 0;background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:26px 24px}
+.joinbox h2{font:600 30px/1.15 var(--serif);margin:6px 0 10px}
+.joinbox .lede{margin:0 0 14px}

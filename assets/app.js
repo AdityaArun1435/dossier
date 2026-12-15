@@ -86,7 +86,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v35:";
+const CACHE_V = "v36:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -401,7 +401,7 @@ function leadHtml(it, related = []) {
       <div class="lead-txt">
         <div class="lead-top"><span class="${age < 36e5 ? "live" : "ago"}">${esc(ageTxt(it.time).replace(/^(\d+) (min|hr)$/, (m, n, u) => `${n} ${u}${n === "1" ? "" : "s"}`).toUpperCase())} AGO</span><span class="kicker">${esc(it.secTitle || it.deskName || "Top story")}</span></div>
         <h2><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h2>
-        <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)}${outlets > 1 ? ` · covered by ${outlets} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
+        <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)}${outlets > 1 ? ` · covered by ${outlets} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">${forUs()} →</button></div>
       </div>
       <a class="lead-pic" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${pic(it, "lead-img")}</a>
     </div>
@@ -420,7 +420,7 @@ function storyLi(it, showDesk, hidden, thumb) {
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
     ${kick}
     <div class="sb"><h4>${tco ? logo(tco, 18) : ""}<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>${thumb ? pic(it, "thumb") : ""}</div>
-    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · <span class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(timeAgo(it.time))}</span></span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>${moreSrc(it)}</li>`;
+    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${it.release ? `<span class="rel">Press release</span> ` : it.official ? `<span class="rel">Official</span> ` : ""}${esc(it.source)} · <span class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(timeAgo(it.time))}</span></span><button class="why" data-act="story" data-i="${i}">${forUs()} →</button></div>${moreSrc(it)}</li>`;
 }
 
 const skeleton = (n = 5) => `<div aria-hidden="true">${Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${92 - (i % 3) * 14}%"></div><div class="skel" style="width:40%;height:10px"></div>`).join("")}</div>`;
@@ -448,7 +448,7 @@ const install = () => {
     : "In Chrome, open the menu (⋮) and tap <b>Add to Home screen</b>."}</div>`;
 };
 
-const foot = () => `<div class="foot">Headlines are found through Google News and shown only from established publishers and official sources; company press releases are labelled. Market data from Yahoo Finance, may be delayed. Your profile is saved only on this device. Answers are written by the AI app you choose and can contain mistakes: check anything you act on.</div>`;
+const foot = () => `<div class="foot">Headlines are found through Google News and shown only from established publishers and official sources; company press releases are labelled. Market data from Yahoo Finance, may be delayed. ${team ? `Your team's setup is shared with the people in ${esc(team.name)}; your name and choices stay on this device.` : "Your profile is saved only on this device."} Answers are written by the AI app you choose and can contain mistakes: check anything you act on.</div>`;
 
 // ---------- pages ----------
 const PAGES = {};
@@ -587,7 +587,8 @@ function renderSide(tab) {
   $("sideLinks").innerHTML = [["#front", "front", "Front"], ["#markets", "markets", "Markets"], ["#prep", "prep", "Prep"], ["#ask", "ask", "Ask"]].map(x => a(x[0], x[1], x[2], true)).join("")
     + `<a href="#desks" class="side-h"${route === "desks" ? ' aria-current="page"' : ""}>Desks</a><i class="side-sep"></i>` + desks.map(x => a(...x)).join("")
     + `<div class="side-h">Tools</div><i class="side-sep"></i>` + tools.map(x => a(...x)).join("");
-  $("sideFoot").innerHTML = `<button data-side="lens" title="${esc(`Ranked for ${role(profile.lensRole).name}`)}">${svgI(SI.lens)}<span>Ranked for ${esc(role(profile.lensRole).name)}</span></button>
+  $("sideFoot").innerHTML = (team ? `<button data-side="profile" title="${esc(team.name)}">${svgI(SI.people)}<span>${esc(team.name)} · ${(team.members || []).length}</span></button>`
+    : `<button data-side="lens" title="${esc(`Ranked for ${role(profile.lensRole).name}`)}">${svgI(SI.lens)}<span>Ranked for ${esc(role(profile.lensRole).name)}</span></button>`) + `
     <button data-side="theme" title="Light or dark">${$("themeBtn").innerHTML}<span>Light or dark</span></button>
     <button data-side="profile" title="Your profile"${route === "profile" ? ' aria-current="page"' : ""}><b class="side-av">${esc(initials(profile))}</b><span>${esc(profile.name || "Your profile")}</span></button>`;
   $("sideDate").textContent = P.today();
@@ -671,7 +672,7 @@ function featHtml(it) {
   return `<article class="feat">${pic(it, "feat-img")}<div class="feat-txt">
     <div class="kicker">${esc(it.deskName || it.label || "")}${it.why ? ` <span class="tag">${esc(it.why)}</span>` : ""}</div>
     <h3><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h3>
-    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)} · <span class="${age < 36e5 ? "tnew" : ""}">${esc(timeAgo(it.time))}</span>${(it.more || []).length ? ` · ${it.more.length + 1} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">What it means for me →</button></div>
+    <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)} · <span class="${age < 36e5 ? "tnew" : ""}">${esc(timeAgo(it.time))}</span>${(it.more || []).length ? ` · ${it.more.length + 1} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">${forUs()} →</button></div>
   </div></article>`;
 }
 let frontCache = [];
@@ -1579,12 +1580,64 @@ PAGES.group = () => `
     <li><h4>Forward it</h4><p>Copy the reply and paste it into the group.</p></li>
   </ol>${foot()}`;
 
+let joinCode = "", copyData = null;
+PAGES.join = () => `<div class="joinbox" id="joinBox">${skeleton(4)}</div>`;
+async function fillJoin() {
+  const box = $("joinBox"); if (!box) return;
+  try {
+    const i = await teamApi("info", { code: joinCode });
+    if (!$("joinBox")) return;
+    box.innerHTML = `<div class="kicker">You're invited</div><h2>Join ${esc(i.name)}</h2>
+      <p class="lede">${esc(i.by)} uses Dossier for ${esc(i.company || "the business")} and invited you to see the same thing: the same rivals, news, profiles and briefs. ${i.count > 1 ? `${i.count} people are in this team.` : ""}</p>
+      <label class="f" for="joinName">Your name</label><input class="in" id="joinName" value="${esc((profile && profile.name) || "")}" autocomplete="name" placeholder="e.g. Priya Sharma">
+      ${team ? `<p class="note">You're in <b>${esc(team.name)}</b> now. Joining this team takes you out of that one.</p>` : profile ? `<p class="note">Your own setup is kept on this phone. Leave the team any time to go back to it.</p>` : ""}
+      <div class="btnrow" style="margin-top:14px"><button class="btn" data-act="joingo">Join ${esc(i.name)}</button></div>
+      <div class="err" id="joinErr" role="alert"></div>`;
+  } catch (e) {
+    if (!$("joinBox")) return;
+    box.innerHTML = `<div class="kicker">Invite</div><h2>This link doesn't work</h2><p class="lede">${esc(e.off ? "Team sharing isn't switched on yet. Ask the person who sent it." : e.message)}</p><a class="btn" href="#${profile ? "front" : "setup"}">${profile ? "Back to your Dossier" : "Set up your own Dossier"}</a>`;
+  }
+}
+PAGES.copy = () => {
+  if (!copyData) return `<div class="joinbox"><h2>This link doesn't work</h2><p class="lede">It may have been cut short when it was sent. Ask for it again.</p></div>`;
+  return `<div class="joinbox"><div class="kicker">Shared setup</div><h2>Use this Dossier setup</h2>
+    <p class="lede">Someone shared their Dossier setup for ${esc(copyData.company || "their business")}: ${esc(String((copyData.watch || []).length))} rivals, ${esc(copyData.industry || "")}, ${esc(copyData.city || "")}. You'll see the same news and profiles.</p>
+    <label class="f" for="copyName">Your name</label><input class="in" id="copyName" value="${esc((profile && profile.name) || "")}" autocomplete="name">
+    ${profile ? `<p class="note">This replaces your current setup on this phone.</p>` : ""}
+    <div class="btnrow" style="margin-top:14px"><button class="btn" data-act="copyuse">Use this setup</button></div><div class="err" id="copyErr" role="alert"></div></div>`;
+};
+// The Team card on the profile page.
+function teamCard() {
+  if (team) {
+    const link = `${location.origin}/#join=${team.invite}`, n = (team.members || []).length;
+    return `<section class="teamcard"><div class="tc-h"><div><div class="kicker">Your team</div><h3>${esc(team.name)}</h3><p class="meta">${n === 1 ? "Only you so far. Send the link below to bring people in." : `${n} people see this same Dossier.`} Anyone in the team can change the setup.</p></div></div>
+      <label class="f">Invite link</label><div class="tc-link"><input class="in" readonly value="${esc(link)}" id="teamLink"><button class="btn small" data-act="teamcopy">Copy</button><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Join ${team.name} on Dossier: ${link}`)}">WhatsApp</a></div>
+      <p class="meta">Anyone with this link can join, so send it only to people who should see this. <button class="linkbtn" data-act="teamnew">Make a new link</button> (the old one stops working).</p>
+      <ul class="tc-mem">${(team.members || []).map(m => `<li><span class="logo-ph">${esc((m.name || "?")[0])}</span><div><b>${esc(m.name)}${m.me ? " (you)" : ""}</b><small>${m.creator ? "Started the team · " : ""}joined ${esc(new Date(m.joined).toLocaleDateString("en-GB", { day: "numeric", month: "short" }))}</small></div>${m.me ? "" : `<button class="x" data-act="teamrm" data-id="${esc(m.id)}" data-n="${esc(m.name)}" aria-label="Remove ${esc(m.name)}">×</button>`}</li>`).join("")}</ul>
+      <div class="btnrow"><button class="btn small ghost" data-act="teamleave">Leave team</button></div></section>`;
+  }
+  return `<section class="teamcard" id="teamCard"><div class="kicker">Your team</div><h3>Share this Dossier with your team</h3>
+    <p class="meta">Invite people with a link. Everyone who joins sees exactly what you see: the same rivals, news, profiles and briefs, and anyone can update the setup for everyone.</p>
+    <div id="teamGo">${skeleton(1)}</div></section>`;
+}
+async function fillTeamCard() {
+  const box = $("teamGo"); if (!box) return;
+  const on = await teamEnabled();
+  if (!$("teamGo")) return;
+  box.innerHTML = on ? `<div class="tc-new"><div><label class="f" for="teamName">Team name</label><input class="in" id="teamName" value="${esc(`${profile.company}${profile.city ? ` ${profile.city}` : ""}`)}"></div>
+      <div><label class="f" for="teamMe">Your name</label><input class="in" id="teamMe" value="${esc(profile.name || "")}"></div></div>
+      <div class="btnrow"><button class="btn" data-act="teamcreate">Create team and get invite link</button></div><div class="err" id="teamErr" role="alert"></div>`
+    : `<p class="note">Live team sharing switches on once its storage is connected. Until then, this link copies your setup onto someone else's phone (later changes won't follow).</p>
+      <div class="btnrow"><button class="btn small" data-act="copysetup">Copy setup link</button><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`My Dossier setup: ${copyLink()}`)}">WhatsApp</a></div>`;
+}
+
 PAGES.profile = () => `
   <div class="page-head"><div class="kicker">Profile</div><h2>${esc(profile.name)}${profile.sample ? `<span class="sample-flag">Sample</span>` : ""}</h2>
   <p class="lede">${esc(profile.role)}, ${esc(profile.company)} · ${esc(profile.city)}</p></div>
-  <div class="section-title"><h3>Your lens</h3></div>
+  ${teamCard()}
+  ${team ? "" : `<div class="section-title"><h3>Your lens</h3></div>
   <p class="meta" style="margin-top:8px">Decides what comes first and how advice is framed. Guessed from your title; change it any time.</p>
-  <div class="pick" role="group" aria-label="Your lens" style="margin-top:10px">${ROLES.map(r => `<button data-act="picklens" data-id="${r.id}" aria-pressed="${profile.lensRole === r.id}" title="${esc(r.full)}">${esc(r.name)}</button>`).join("")}</div>
+  <div class="pick" role="group" aria-label="Your lens" style="margin-top:10px">${ROLES.map(r => `<button data-act="picklens" data-id="${r.id}" aria-pressed="${profile.lensRole === r.id}" title="${esc(r.full)}">${esc(r.name)}</button>`).join("")}</div>`}
   <div class="section-title"><h3>Your AI app</h3></div>
   <div class="pick" role="group" aria-label="AI app" style="margin-top:12px">${PROVIDERS.map(p => `<button data-act="pickprov" data-id="${p.id}" aria-pressed="${prefs.provider === p.id}">${esc(p.name)}</button>`).join("")}</div>
   <div class="section-title"><h3>Appearance</h3></div>
@@ -1854,6 +1907,7 @@ let route = "";
 let shownAt = Date.now();
 // A phone keeps the app open in the background for hours. When it comes back after the news has gone stale, load it again.
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && team) syncTeam();
   if (document.visibilityState !== "visible" || Date.now() - shownAt < NEWS_TTL) return;
   if (route === "front" || route === "watch" || route === "rates" || route.startsWith("desk-")) go();
 });
@@ -1861,6 +1915,8 @@ setInterval(() => { const t = $("refT"); if (t) t.textContent = `Updated ${timeA
 function go() {
   shownAt = Date.now();
   let r = (location.hash || "").replace(/^#/, "") || (profile ? "front" : "setup");
+  if (r.startsWith("join=")) { joinCode = r.slice(5).replace(/[^A-Za-z0-9_-]/g, ""); r = "join"; }
+  if (r.startsWith("copy=")) { try { copyData = JSON.parse(unb64u(r.slice(5))); } catch { copyData = null; } r = "copy"; }
   if (!profile && (NEEDS_PROFILE.has(r) || r.startsWith("desk-"))) r = "setup";
   if (RETIRED.has(r)) { history.replaceState(null, "", "#desks"); r = "desks"; }
   if (r.startsWith("desk-")) { const old = r.slice(5), now = LEGACY[old] || old; if (now === "rivals") { history.replaceState(null, "", "#watch"); r = "watch"; } else if (now !== old) { history.replaceState(null, "", `#desk-${now}`); r = `desk-${now}`; } }
@@ -1875,12 +1931,14 @@ function go() {
   $("avatar").hidden = !profile;
   if (profile) $("avatar").textContent = initials(profile);
   $("mastEdition").textContent = profile ? `${profile.city} edition ·` : "Private morning brief";
-  $("lensBtn").hidden = !profile;
+  $("lensBtn").hidden = !profile || !!team;
   if (profile) $("lensBtn").textContent = `Ranked for ${role(profile.lensRole).name}`;
   document.title = r === "front" || r === "setup" ? "Dossier · Your private morning brief" : `Dossier · ${(view.querySelector("h2") || {}).textContent || ""}`;
   scrollTo(0, 0);
   applyMask();
   if (profile && r !== "setup") logAct(`Opened ${(view.querySelector("h2") || {}).textContent || r}`);
+  if (r === "join") fillJoin();
+  if (r === "profile") fillTeamCard();
   if (r === "front") { fillFront(); if (isWide()) { fillSide(); fillCal(); } }
   if (r.startsWith("desk-")) fillDesk(r.slice(5));
   if (r === "earnings") fillEarnings();
@@ -1897,7 +1955,63 @@ function go() {
 
 function nav(h) { if (location.hash === h) go(); else location.hash = h; }
 
-function setProfile(p) {
+// ---------- shared team ----------
+// A team is one shared setup (company, rivals, lines of business, regions) that everyone invited sees and can edit.
+// Personal things stay on each phone: your name, your title, your AI app, light or dark, stories you hide.
+const TEAMK = "dossier.team.v1", OWNK = "dossier.own.v1";
+let team = load(TEAMK, null), teamOn = null, teamSaveT = null, teamSaveP = null;
+async function teamApi(action, body = {}) {
+  const r = await fetch("/api/team", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...body }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || "Couldn't reach team storage."); e.status = r.status; e.off = d.off; throw e; }
+  return d;
+}
+const teamAuth = () => ({ teamId: team.teamId, memberId: team.memberId, token: team.token });
+async function teamEnabled() { if (teamOn == null) teamOn = await teamApi("status").then(d => !!d.enabled).catch(() => false); return teamOn; }
+function keepTeam(t) {
+  team = { ...team, name: t.name, invite: t.invite, members: t.members, updatedAt: t.updatedAt, updatedBy: t.updatedBy };
+  store(TEAMK, team);
+}
+// The team's setup, with this person's own name and title on top.
+function applyTeamProfile(tp) {
+  const p = normalise({ ...tp, name: team.me, role: (profile && profile.role) || team.role || "Team member", lensRole: "team" });
+  setProfile(p, false);
+}
+async function syncTeam(quiet) {
+  if (!team) return;
+  try {
+    const { team: t } = await teamApi("get", teamAuth());
+    const changed = t.updatedAt !== team.updatedAt;
+    keepTeam(t);
+    if (changed && !teamSaveT) { applyTeamProfile(t.profile); if (!quiet) toast(`Updated by ${t.updatedBy}.`); go(); }
+    else renderSide();
+  } catch (e) {
+    if (e.status === 403 || e.status === 404) leftTeam(e.message);
+  }
+}
+function leftTeam(msg) {
+  const own = load(OWNK, null);
+  team = null; try { localStorage.removeItem(TEAMK); localStorage.removeItem(OWNK); } catch {}
+  if (own) setProfile(normalise(own), false); else { profile = null; try { localStorage.removeItem(KEY); } catch {} }
+  toast(msg || "You've left the team.", 4200); nav(profile ? "#front" : "#setup");
+}
+// Changes are sent a moment after the last edit, so several quick edits go as one.
+function pushTeam(p) {
+  teamSaveP = p; clearTimeout(teamSaveT);
+  teamSaveT = setTimeout(async () => {
+    const send = teamSaveP; teamSaveT = null;
+    try { const { team: t } = await teamApi("save", { ...teamAuth(), profile: send }); keepTeam(t); toast(`Saved for everyone in ${t.name}.`); }
+    catch (e) { if (e.status === 403 || e.status === 404) leftTeam(e.message); else toast("Couldn't save for the team. Check your connection and try again.", 4200); }
+  }, 700);
+}
+const forUs = () => team ? "What it means for us" : "What it means for me";
+// Before team storage is switched on: a link that copies this setup onto someone else's phone.
+const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = s => decodeURIComponent(escape(atob(String(s).replace(/-/g, "+").replace(/_/g, "/"))));
+function copyLink() { const { name, role: r, lensRole, sample, ...rest } = profile; return `${location.origin}/#copy=${b64u(JSON.stringify(rest))}`; }
+
+function setProfile(p, sync = true) {
+  if (team && sync) pushTeam(p);
   const pend = load("dossier.pendingWatch", null);
   if (pend && pend.list && !(p.watch || []).length) { p = { ...p, watch: pend.list, company_ticker: p.company_ticker || pend.own || "" }; try { localStorage.removeItem("dossier.pendingWatch"); } catch {} }
   profile = p; store(KEY, p);
@@ -1968,6 +2082,45 @@ view.addEventListener("click", e => {
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }
   else if (a === "trend") { frontFilter = frontFilter === b.dataset.t ? "" : b.dataset.t; renderFront(); $("trend").scrollIntoView({ block: "nearest" }); }
+  else if (a === "teamcreate") {
+    const name = $("teamName").value.trim(), me = $("teamMe").value.trim(), err = $("teamErr");
+    if (!name || !me) { err.textContent = "Add a team name and your name."; return; }
+    b.disabled = true; b.textContent = "Creating…";
+    teamApi("create", { name, me, profile }).then(({ team: t, member }) => {
+      store(OWNK, profile);
+      team = { teamId: t.id, memberId: member.id, token: member.token, me, role: profile.role }; keepTeam(t);
+      applyTeamProfile(t.profile); go(); toast("Team created. Send the invite link to your people.", 4200);
+    }).catch(e => { err.textContent = e.message; b.disabled = false; b.textContent = "Create team and get invite link"; });
+  }
+  else if (a === "joingo") {
+    const me = $("joinName").value.trim(), err = $("joinErr");
+    if (!me) { err.textContent = "Add your name so the team knows who joined."; return; }
+    b.disabled = true; b.textContent = "Joining…";
+    (async () => {
+      if (team) await teamApi("leave", teamAuth()).catch(() => {});
+      else if (profile) store(OWNK, profile);
+      const { team: t, member } = await teamApi("join", { code: joinCode, me });
+      team = { teamId: t.id, memberId: member.id, token: member.token, me, role: (profile && profile.role) || "Team member" }; keepTeam(t);
+      applyTeamProfile(t.profile); history.replaceState(null, "", "#front"); go(); toast(`Welcome to ${t.name}.`, 3600);
+    })().catch(e => { err.textContent = e.message; b.disabled = false; b.textContent = "Join"; });
+  }
+  else if (a === "teamcopy") { copyText($("teamLink").value); toast("Invite link copied."); }
+  else if (a === "teamnew") { teamApi("newlink", teamAuth()).then(({ team: t }) => { keepTeam(t); go(); toast("New link made. The old one no longer works."); }).catch(e => toast(e.message, 4200)); }
+  else if (a === "teamrm") {
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Remove?"; b.classList.add("armed"); setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "×"; b.classList.remove("armed"); } }, 3000); return; }
+    teamApi("remove", { ...teamAuth(), targetId: b.dataset.id }).then(({ team: t }) => { keepTeam(t); go(); toast(`${b.dataset.n} removed from the team.`); }).catch(e => toast(e.message, 4200));
+  }
+  else if (a === "teamleave") {
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tap again to leave"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "Leave team"; } }, 3000); return; }
+    teamApi("leave", teamAuth()).catch(() => {}).finally(() => leftTeam(`You've left ${team ? team.name : "the team"}.`));
+  }
+  else if (a === "copysetup") { copyText(copyLink()); toast("Setup link copied. Whoever opens it gets your rivals and settings."); }
+  else if (a === "copyuse") {
+    const me = $("copyName").value.trim(); if (!me) { $("copyErr").textContent = "Add your name."; return; }
+    const p = normalise({ ...copyData, name: me, role: (profile && profile.role) || "Team member", lensRole: "team" });
+    if (missing(p).length) { $("copyErr").textContent = "This link is missing part of the setup. Ask for it again."; return; }
+    setProfile(p); history.replaceState(null, "", "#front"); go(); toast(`Welcome, ${first(p)}.`);
+  }
   else if (a === "refreshall") {
     // Everything fetched again: news, prices, charts.
     Object.keys(memo).forEach(k => delete memo[k]);
@@ -1998,7 +2151,7 @@ view.addEventListener("click", e => {
   else if (a === "manual") { location.hash = "#manual"; }
   else if (a === "sample") { setProfile(normalise(SAMPLE)); nav("#front"); }
   else if (a === "clear") {
-    if (b.dataset.armed) { try { localStorage.removeItem(KEY); localStorage.removeItem(PREFS); sessionStorage.clear(); } catch {} profile = null; prefs = { provider: "chatgpt", len: "quick" }; nav("#setup"); toast("Your data has been cleared from this device."); }
+    if (b.dataset.armed) { try { localStorage.removeItem(KEY); localStorage.removeItem(PREFS); localStorage.removeItem(TEAMK); localStorage.removeItem(OWNK); sessionStorage.clear(); } catch {} profile = null; team = null; prefs = { provider: "chatgpt", len: "quick" }; nav("#setup"); toast("Your data has been cleared from this device."); }
     else { b.dataset.armed = "1"; b.textContent = "Tap again to clear"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "Clear my data"; } }, 4000); }
   }
   else if (a === "install" && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; }
@@ -2067,3 +2220,4 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyThe
 setSideMin(!!prefs.sideMin);
 applyImport();
 go();
+if (team) syncTeam(true);

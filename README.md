@@ -106,3 +106,7 @@ To deploy, import the repo into Vercel. There are no environment variables to se
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+## Teams
+
+Anyone can share their Dossier with their team from **Profile → Your team**. Everyone who joins through the invite link sees the same setup (company, rivals, lines of business, regions) and anyone in the team can change it; names, AI app, theme and hidden stories stay personal. Teams are stored privately in Vercel Blob (`api/team.js`, logic in `lib/teams.js`); sharing switches on when a private Blob store is connected to the project (`BLOB_READ_WRITE_TOKEN`). Until then, Profile offers a link that copies the setup onto another phone.

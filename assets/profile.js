@@ -57,7 +57,7 @@ export function normalise(raw) {
   p.company_ticker = /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(p.company_ticker) ? p.company_ticker.toUpperCase() : "";
   p.stock_tickers = p.stock_tickers.filter(t => /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(t)).slice(0, 8);
   if (!p.country) p.country = "India";
-  p.lensRole = raw && ROLES.some(r => r.id === raw.lensRole) ? raw.lensRole : guessRole(p.role);
+  p.lensRole = raw && (raw.lensRole === "team" || ROLES.some(r => r.id === raw.lensRole)) ? raw.lensRole : guessRole(p.role);
   if (raw && raw.sample) p.sample = true;
   return p;
 }

@@ -41,7 +41,10 @@ export function guessRole(title) {
   return "ceo";
 }
 
-export const role = id => ROLES.find(r => r.id === id) || ROLES[0];
+// A shared team Dossier has no lens: one view for everyone, framed for the business as a whole.
+export const TEAM_ROLE = { id: "team", name: "Team", full: "leadership team", desks: ["rivals", "industry", "economy", "people", "tech", "city"],
+  cares: "growth, rivals, customers, regulation, costs, people and the numbers that move the business" };
+export const role = id => id === "team" ? TEAM_ROLE : ROLES.find(r => r.id === id) || ROLES[0];
 
 // Front page mix in the role's order: more stories from the desks that matter most.
 export function frontMix(id) {
