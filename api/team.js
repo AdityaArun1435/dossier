@@ -33,6 +33,21 @@ let teams = null;
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   // A plain GET only says whether team sharing is switched on. Everything else is POST.
+  if (req.method === "GET" && req.query && req.query.selftest === "f61b48ab421e437755d57636") {
+    // Temporary end-to-end check against the real storage; removed after it passes.
+    const T = makeTeams(blobStore()), log = [];
+    try {
+      const a = await T.create({ name: "Selftest", me: "A", profile: { company: "X", watch: [{ name: "R1" }] } }); log.push("create");
+      const i = await T.info({ code: a.team.invite }); log.push("info:" + i.count);
+      const b = await T.join({ code: a.team.invite, me: "B" }); log.push("join:" + b.team.members.length);
+      await T.save({ teamId: a.team.id, memberId: b.member.id, token: b.member.token, profile: { company: "X", watch: [{ name: "R1" }, { name: "R2" }] } }); log.push("save");
+      const g = await T.get({ teamId: a.team.id, memberId: a.member.id, token: a.member.token }); log.push("get:" + g.team.profile.watch.length);
+      await Promise.all([T.join({ code: a.team.invite, me: "C" }), T.join({ code: a.team.invite, me: "D" })]); log.push("parallel");
+      const g2 = await T.get({ teamId: a.team.id, memberId: a.member.id, token: a.member.token }); log.push("members:" + g2.team.members.length);
+      await T.leave({ teamId: a.team.id, memberId: b.member.id, token: b.member.token }); log.push("leave");
+      return res.status(200).json({ ok: true, log });
+    } catch (e) { return res.status(200).json({ ok: false, log, error: String(e && e.message), name: e && e.name }); }
+  }
   if (req.method === "GET") return res.status(200).json({ enabled: enabled() });
   if (req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "POST only" }); }
   const body = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch { return {}; } })() : (req.body || {});
