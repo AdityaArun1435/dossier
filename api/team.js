@@ -32,7 +32,9 @@ let teams = null;
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ error: "POST only" }); }
+  // A plain GET only says whether team sharing is switched on. Everything else is POST.
+  if (req.method === "GET") return res.status(200).json({ enabled: enabled() });
+  if (req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "POST only" }); }
   const body = typeof req.body === "string" ? (() => { try { return JSON.parse(req.body); } catch { return {}; } })() : (req.body || {});
   if (body.action === "status") return res.status(200).json({ enabled: enabled() });
   if (!ACTIONS.has(body.action)) return res.status(400).json({ error: "Unknown action" });
