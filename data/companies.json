@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-14",
+ "updated": "2026-12-16",
  "note": "Leaders, India presence, labs and customers from each company's own site, annual reports and reputable news. Blank where nothing could be confirmed.",
  "companies": [
   {
@@ -102,12 +102,13 @@
     ],
     "note": "India pharma work is centred on Bengaluru"
    },
-   "labs": "950+ labs in 59 countries. Buying Element's North American life-science testing arm (27 labs, $400m), due to close Q4 2026",
+   "labs": "950+ labs in 59 countries. Bought Element's North American life-science testing arm (27 labs, ~750 staff, $400m) on 1 Oct 2026",
    "customers": "Biopharma, food, environment, clinical and consumer clients",
    "sources": [
     "https://www.eurofins.com/en/leadership/group-operating-council/",
     "https://www.eurofins.com/about-us/eurofins-fact-sheet/",
-    "https://www.eurofins.com/biopharma-services/product-testing/locations/india/"
+    "https://www.eurofins.com/biopharma-services/product-testing/locations/india/",
+    "https://www.eurofins.com/en/media-centre/press-releases/eurofins-completes-the-acquisition-of-element-materials-technology-s-life-sciences-testing-services-business-in-north-america/"
    ]
   },
   {
@@ -185,7 +186,8 @@
     },
     "sites": [
      "Mumbai (Vikhroli): India HQ",
-     "Navi Mumbai: pharma lab, WHO PQ approved, E&L lab"
+     "Navi Mumbai: pharma lab, WHO PQ approved, E&L lab",
+     "Manesar (Gurugram): fire safety testing lab, new, ISO 17025 accredited Dec 2026"
     ],
     "note": "75+ years in India; bought Panacea Infosec in 2026"
    },
@@ -194,7 +196,8 @@
    "sources": [
     "https://www.sgs.com/en/news/2026/02/2025-full-year-results",
     "https://www.sgs.com/en/our-company/about-sgs/executive-committee",
-    "https://www.sgs.com/en-in/service-groups/biopharmaceutical-and-pharmaceutical-services"
+    "https://www.sgs.com/en-in/service-groups/biopharmaceutical-and-pharmaceutical-services",
+    "https://www.sgs.com/en-br/news/2026/12/new-manesar-laboratory-accreditation-for-fire-safety-testing-capabilities-in-india"
    ]
   },
   {
@@ -768,7 +771,7 @@
    "name": "Element Materials Technology",
    "site": "element.com",
    "hq": "London, UK",
-   "what": "TIC group selling its North American life-science testing arm to Eurofins and refocusing on aerospace, defense and industrial testing.",
+   "what": "TIC group that sold its North American life-science testing arm to Eurofins (closed 1 Oct 2026); now focused on aerospace, defense and industrial testing.",
    "scale": "~$1.5bn revenue; 8,500+ staff; 270+ labs",
    "ceo": {
     "name": "Jo Wetz",
@@ -792,10 +795,11 @@
     "note": "No pharma testing in India"
    },
    "labs": "270+ labs worldwide",
-   "customers": "Aerospace, defense, energy, industrial; biopharma until the sale",
+   "customers": "Aerospace, defense, energy, industrial; biopharma in North America until Oct 2026",
    "sources": [
     "https://www.element.com/about-element/news/2026/07/29/element-materials-technology-announces-new-global-operating-model",
-    "https://www.businesswire.com/news/home/20260719989224/en/Eurofins-Agrees-to-Acquire-Element-Materials-Technologys-Life-Sciences-Testing-Services-Business-in-North-America"
+    "https://www.businesswire.com/news/home/20260719989224/en/Eurofins-Agrees-to-Acquire-Element-Materials-Technologys-Life-Sciences-Testing-Services-Business-in-North-America",
+    "https://www.eurofins.com/en/media-centre/press-releases/eurofins-completes-the-acquisition-of-element-materials-technology-s-life-sciences-testing-services-business-in-north-america/"
    ]
   }
  ]

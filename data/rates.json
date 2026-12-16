@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10",
+ "updated": "2026-12-16",
  "note": "Policy rates checked against each central bank's own release. Refreshed weekly.",
  "banks": [
   {
@@ -27,7 +27,7 @@
    "measure": "Fed funds target range",
    "last": "+25 bp on 9 Dec 2026",
    "dir": "up",
-   "next": "Late Jan 2027",
+   "next": "26–27 Jan 2027",
    "stance": "Tightening; two more hikes projected for 2027",
    "source": "FOMC statement, 9 Dec 2026",
    "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf",
