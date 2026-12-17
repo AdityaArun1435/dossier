@@ -585,7 +585,7 @@ PAGES.setup = () => `
     <li><h4>Get your LinkedIn profile</h4>
       <div class="how"><b>On a computer:</b> open your LinkedIn profile, tap <b>More</b> (or <b>Resources</b>), then <b>Save to PDF</b>.</div>
       <div class="how"><b>On a phone:</b> take 2 or 3 screenshots of your LinkedIn profile: the top, About and Experience.</div></li>
-    <li><h4>Let your AI read it</h4><p>We copy a setup message and open your AI. Attach the PDF or screenshots, then send. Your AI asks you three quick questions first: what you're working on, what to watch and what to leave out. Your answers are what make the brief yours.</p>
+    <li><h4>Let your AI read it</h4><p>We copy a setup message and open your AI. Attach the PDF or screenshots, then send. Your AI first guesses what you're working on and what to watch. Reply "ok", or correct it: that's what makes the brief yours.</p>
       <button class="btn" data-act="setupgo">Copy message &amp; open<span id="provName">${esc((PROVIDERS.find(p => p.id === prefs.provider) || PROVIDERS[0]).name)}</span></button></li>
     <li><h4>Paste the reply here</h4><p>Your AI replies with a short profile card. Copy all of it and paste below.</p>
       <textarea class="in" id="card" placeholder='{ "name": "...", "role": "...", ... }' aria-label="Profile card from your AI"></textarea>
@@ -772,7 +772,7 @@ function renderFront() {
   const related = lead ? all.filter(i => i.link !== lead.link && [...storyWords(i.title)].filter(w => lw.has(w)).length >= 2).slice(0, 3) : [];
   $("trend").innerHTML = trending.length ? `<b>Trending</b>${trending.map(t => `<button data-act="trend" data-t="${esc(t)}" aria-pressed="${frontFilter === t}">${esc(t)}</button>`).join("")}${frontFilter ? `<button data-act="trend" data-t="" class="clr">Show all ×</button>` : ""}` : "";
   $("frontLead").innerHTML = lead ? leadHtml(lead, related) : "";
-  box.innerHTML = (frontFilter ? `<p class="meta">Showing stories about <b>${esc(frontFilter)}</b>.</p>` : "") + secs.filter(sec => sec.items.length || (sec.failed && !f)).map(sec => `
+  box.innerHTML = (!(profile.priorities || []).length && !profile.sample && !frontFilter ? `<div class="note ask-prio" style="margin-top:0"><b>What are you working on right now?</b> A new lab, a deal, a market? Add it and Dossier gives it its own section and tracks who you're up against. <a href="#profile">Add it</a></div>` : "") + (frontFilter ? `<p class="meta">Showing stories about <b>${esc(frontFilter)}</b>.</p>` : "") + secs.filter(sec => sec.items.length || (sec.failed && !f)).map(sec => `
     <section class="fsec" aria-labelledby="fs-${sec.id}" style="--dc0:${DESK_TINT[sec.id] || "var(--accent)"}">
       <div class="sec-h"><h3 id="fs-${sec.id}"><a href="${deskHref(sec.id)}">${esc(sec.title)}<span aria-hidden="true"> ›</span></a></h3></div>
       ${sec.items.length ? `${featHtml(sec.items[0])}${sec.items.length > 1 ? `<ul class="stories grid2">${sec.items.slice(1).map(it => storyLi(it, true, false, false)).join("")}</ul>` : ""}` : `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>`}

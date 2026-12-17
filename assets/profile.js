@@ -86,12 +86,11 @@ export function parseCard(text) {
 export function setupPrompt() {
   return `I'm setting up Dossier, a private daily briefing app. I have attached my LinkedIn profile as a PDF. If nothing is attached, ask me to attach it or paste my profile text.
 
-Before you write anything else, ask me these three questions in one short message, then wait for my answers:
-1. What are you working on this quarter? (new sites or labs, launches, deals, markets, big hires)
-2. Which clients, deals or companies do you want to watch closely?
-3. What news do you want left out?
+First, read my profile and reply with one short message that I can confirm in a word. Don't ask me open questions. Write it like this:
+"From your profile, it looks like you're working on: 1) ... 2) ... (new sites or labs, launches, deals, markets or big hires; the Projects and recent posts often show them). I'd watch: ... (the clients, deals and companies that matter most to that work). I'd leave out: nothing yet. Reply ok, or tell me what to change."
+Then wait for my reply.
 
-Then read my profile and my answers and reply with ONLY this JSON card, filled in. No other text. My answers come first: use them for priorities, clients_or_partners, watch, focus, lens and avoid. If I skip a question, fill that part from my profile (its Projects section often shows what I'm working on).
+When I reply, write the card: reply with ONLY this JSON card, filled in. No other text. Use what I confirmed or corrected for priorities, clients_or_partners, watch, focus, lens and avoid. If I just say ok, or don't change something, use your guess.
 
 {
   "name": "my full name",

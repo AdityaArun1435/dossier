@@ -6,9 +6,10 @@ import * as L from "../assets/learn.js";
 
 const base = { ...SAMPLE, sample: false };
 
-test("setup prompt asks the three questions before the card", () => {
+test("setup prompt has the AI guess what the reader is working on, for a one-word confirm, before the card", () => {
   const s = setupPrompt();
-  assert.ok(s.indexOf("What are you working on this quarter?") < s.indexOf('"name"'));
+  assert.ok(s.indexOf("it looks like you're working on") < s.indexOf('"name"'));
+  assert.ok(s.includes("Reply ok, or tell me what to change") && s.includes("Don't ask me open questions"));
   for (const k of ["priorities", "avoid"]) assert.ok(s.includes(`"${k}"`), k);
 });
 
