@@ -169,8 +169,8 @@ test("trust: only established publishers and official sources", () => {
   assert.equal(trust("https://www.instagram.com"), null);
   assert.equal(trust("https://theopenpress.in"), null);
   assert.equal(trust("https://www.prnewswire.com"), "release");
-  const xml = '<rss><item><title>A - Instagram</title><link>https://x.com/a</link><source url="https://www.instagram.com">Instagram</source></item><item><title>B - Mint</title><link>https://x.com/b</link><source url="https://www.livemint.com">Mint</source></item></rss>';
-  assert.deepEqual(parseRss(xml, 10, { trustedOnly: true }).map(i => i.title), ["B"]);
+  const xml = '<rss><item><title>Influencer posts a reel today - Instagram</title><link>https://x.com/a</link><source url="https://www.instagram.com">Instagram</source></item><item><title>RBI holds repo rate steady - Mint</title><link>https://x.com/b</link><source url="https://www.livemint.com">Mint</source></item></rss>';
+  assert.deepEqual(parseRss(xml, 10, { trustedOnly: true }).map(i => i.title), ["RBI holds repo rate steady"]);
   assert.equal(parseRss(xml, 10).length, 2);
 });
 test("names: short or acronym names get industry context and must appear in the headline", () => {
@@ -347,9 +347,9 @@ test("names: common-word companies need context; CRO search can't match crypto o
 });
 
 test("rss: stories older than the window are dropped even if Google returns them", () => {
-  const xml = `<rss><channel><item><title>Old news - Reuters</title><link>https://news.google.com/a</link><pubDate>Mon, 01 Mar 2021 10:00:00 GMT</pubDate><source url="https://www.reuters.com">Reuters</source></item><item><title>New news - Reuters</title><link>https://news.google.com/b</link><pubDate>${new Date().toUTCString()}</pubDate><source url="https://www.reuters.com">Reuters</source></item></channel></rss>`;
+  const xml = `<rss><channel><item><title>Old news from the archive - Reuters</title><link>https://news.google.com/a</link><pubDate>Mon, 01 Mar 2021 10:00:00 GMT</pubDate><source url="https://www.reuters.com">Reuters</source></item><item><title>New story filed this morning - Reuters</title><link>https://news.google.com/b</link><pubDate>${new Date().toUTCString()}</pubDate><source url="https://www.reuters.com">Reuters</source></item></channel></rss>`;
   const items = parseRss(xml, 10, { trustedOnly: true, since: Date.now() - 30 * 864e5 });
-  assert.deepEqual(items.map(i => i.title), ["New news"]);
+  assert.deepEqual(items.map(i => i.title), ["New story filed this morning"]);
 });
 
 test("rss: picks by relevance, drops junk and clickbait, marks cut-off titles", async () => {
@@ -396,4 +396,21 @@ test("search: short domains don't attach to the wrong company; non-Latin names s
   const r = merge({ quotes: [{ quoteType: "EQUITY", symbol: "GMAB", longname: "Genmab A/S" }, { quoteType: "EQUITY", symbol: "7203.T", longname: "トヨタ自動車" }, { quoteType: "EQUITY", symbol: "6758.T", longname: "ソニーグループ" }] }, [{ name: "GE", domain: "ge.com" }]);
   assert.equal(r.find(x => x.symbol === "GMAB").site, "");
   assert.ok(r.some(x => x.symbol === "6758.T"));
+});
+
+test("headlines: section labels never leave a headline cut down to a label", async () => {
+  const W = await import("../assets/watch.js");
+  assert.equal(W.cleanTitle("Analysis | Why the Fed hiked again in December"), "Why the Fed hiked again in December");
+  assert.equal(W.cleanTitle("Perspective | AI is coming for consultants - The Washington Post"), "AI is coming for consultants");
+  assert.equal(W.cleanTitle("Tata Steel Q3 profit jumps | Business Standard"), "Tata Steel Q3 profit jumps");
+  assert.equal(W.cleanTitle("Sensex falls 900 points - Mint"), "Sensex falls 900 points");
+  // A tail with quotes, or longer than what's before it, is part of the headline.
+  assert.equal(W.cleanTitle("Nvidia beats - 'Demand for AI chips is insatiable'"), "Nvidia beats - 'Demand for AI chips is insatiable'");
+  for (const t of ["Review", "Analysis | ", "Opinion", "Q3 results"]) assert.equal(W.headlineOk(W.cleanTitle(t)), false, t);
+});
+test("rss: reviews are dropped, other labels stripped, and nothing shorter than a headline gets through", () => {
+  const item = (t, i) => `<item><title>${t} - The Washington Post</title><link>https://www.washingtonpost.com/x/${i}</link><pubDate>${new Date().toUTCString()}</pubDate><source url="https://www.washingtonpost.com">The Washington Post</source></item>`;
+  const xml = `<rss><channel>${["Review | ‘Wicked: For Good’ is a dazzling finale", "Analysis | Why the Fed hiked rates again", "Review", "Movie review: a slow, lovely heist", "Fed raises rates by a quarter point"].map(item).join("")}</channel></rss>`;
+  const titles = parseRss(xml, 10).map(i => i.title);
+  assert.deepEqual(titles.sort(), ["Fed raises rates by a quarter point", "Why the Fed hiked rates again"]);
 });

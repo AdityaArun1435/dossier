@@ -91,7 +91,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v40:";
+const CACHE_V = "v41:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -242,7 +242,7 @@ function learnedHtml() {
   return `${top.length ? `<p class="meta">Sections you read most move up: ${top.map(esc).join(", ")}.</p>` : ""}
     ${rows.length ? `<ul class="learn">${rows.join("")}</ul>` : `<p class="meta">Nothing to suggest yet. As you open and hide stories, the sections you read move up, stories about things you keep hiding sink, and names that keep turning up in what you open are suggested here.</p>`}`;
 }
-const unwanted = it => hiddenSet.has(hkey(it.title)) || L.avoided(it.title, profile && profile.avoid);
+const unwanted = it => !showable(it) || L.avoided(it.title, profile && profile.avoid);
 // Stories about things the reader keeps hiding sink to the bottom; sections they read rise.
 const sinkTired = (items, terms = followTerms()) => { const keep = [], sink = []; items.forEach(it => (L.demoted(learnSig, it.title, terms) ? sink : keep).push(it)); return [...keep, ...sink]; };
 const bySection = (a, b) => L.sectionScore(learnSig, b) - L.sectionScore(learnSig, a);
@@ -405,6 +405,8 @@ const reg = it => REG.push(it) - 1;
 const HIDE = "dossier.hidden.v1";
 const hiddenSet = (() => { try { return new Set(JSON.parse(localStorage.getItem(HIDE) || "[]")); } catch { return new Set(); } })();
 const hkey = t => String(t || "").toLowerCase().slice(0, 70);
+// Shown only if not hidden by the reader and still a real headline once cleaned (never a lone "Review").
+const showable = it => !hiddenSet.has(hkey(it.title)) && W.headlineOk(W.cleanTitle(it.title));
 // Company names in headlines are set in bold: rivals, the reader's company, competitors and clients.
 let nameRe = null, nameKey = "";
 // Company names in headlines are set in bold: the reader's rivals and clients, well-known companies,
@@ -450,7 +452,7 @@ function vipRe() {
   return VIP_RE;
 }
 // Trending: names that several different stories in today's top news mention. Worked out fresh on every load.
-const NOT_NAMES = new Set("The A An In On At For To Of And Or But With From By As Is Are Was Be After Before Over Under Into About Amid New News Live Latest Update Watch Video Why How What When Where Who Which This That These Here There Says Said Report Reports Exclusive Breaking Opinion Analysis Explained Top Big First Last Next Day Week Month Year Today Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec India Indian US UK PM CEO Govt Government Minister Market Markets Stocks Stock Shares Sensex Nifty".split(" "));
+const NOT_NAMES = new Set("Review Reviews Analysis Perspective Opinion Commentary Editorial Column Essay Interview Explainer Explained Exclusive Breaking Insight Factbox Podcast The A An In On At For To Of And Or But With From By As Is Are Was Be After Before Over Under Into About Amid New News Live Latest Update Watch Video Why How What When Where Who Which This That These Here There Says Said Report Reports Exclusive Breaking Opinion Analysis Explained Top Big First Last Next Day Week Month Year Today Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec India Indian US UK PM CEO Govt Government Minister Market Markets Stocks Stock Shares Sensex Nifty".split(" "));
 function findTrending(items) {
   const cut = Date.now() - 36 * 36e5, count = new Map();
   items.filter(i => (i.time || 0) >= cut).forEach(it => {
