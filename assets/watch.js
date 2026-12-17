@@ -105,9 +105,17 @@ export function readImport(hash) {
 
 
 // Headlines as the reader should see them: no publisher tail, no ticker codes.
+// Publishers' section labels in front of a headline: "Review | ...", "Analysis: ...".
+export const LABEL = /^(?:reviews?|analysis|perspective|opinion|commentary|editorial|column|essay|interview|explainer|explained|exclusive|breaking|insight|factbox|first look|first take|video|watch|live|podcast|photos?|in pics|(?:book|movie|film|tv|album|theater|theatre|restaurant|game|product) review)\s*[|:–-]\s+/i;
+// A real headline: at least three words and 15 characters once labels are gone.
+export const headlineOk = t => { const s = String(t || "").replace(LABEL, "").trim(); return s.length >= 15 && s.split(/\s+/).length >= 3; };
 export function cleanTitle(t) {
-  return String(t || "")
-    .replace(/\s+[-|–]\s+[^-|–]{2,40}$/, "")
+  const s = String(t || "").replace(LABEL, "");
+  // A trailing " - Mint" or " | Business Standard" is the publisher's name. Only drop it when what's left is still
+  // a headline and the tail looks like a name, so "Review | 'Wicked' is a dazzling finale" is never cut to "Review".
+  const m = s.match(/^(.*\S)\s+[-|–]\s+([^-|–]{2,40})$/);
+  const tailIsName = m && !/["“”‘’']/.test(m[2]) && m[2].trim().split(/\s+/).length <= 5 && headlineOk(m[1]) && m[1].length > m[2].length;
+  return (tailIsName ? m[1] : s)
     .replace(/\s*\((NYSE|NASDAQ|LSE|ENXTPA|EPA|SWX|SIX|HKEX|ASX|NSE|BSE|NSEI|BOM|XETRA|TSE)\s*:\s*[A-Z0-9.]+\)/gi, "")
     .replace(/\s*\([A-Z0-9]{1,6}\.[A-Z]{1,3}\)/g, "")
     .replace(/\s{2,}/g, " ").trim();

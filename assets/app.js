@@ -89,7 +89,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v39:";
+const CACHE_V = "v40:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -166,7 +166,7 @@ async function fetchDesk(id, force) {
   groups.forEach(g => g.items.sort((x, y) => (y.time || 0) - (x.time || 0)));
   // Within a desk, an event appears once, in the first section that found it; other outlets' versions become "more sources".
   const kept = [];
-  groups.forEach(g => { g.items = clusterItems(g.items.filter(i => !hiddenSet.has(hkey(i.title))), kept); kept.push(...g.items); });
+  groups.forEach(g => { g.items = clusterItems(g.items.filter(i => showable(i)), kept); kept.push(...g.items); });
   const res = { at: Date.now(), groups, failed: groups.some(g => g.error) };
   // A desk with failed searches isn't kept, so the next visit asks again instead of showing an empty page.
   if (!res.failed && groups.some(g => g.items.length)) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
@@ -229,7 +229,7 @@ async function frontSections(force) {
     const entry = mix.find(m => m[0] === id); if (!entry) return;
     const n = entry[1], out = [];
     // One event, one row across the whole front page.
-    const take = it => { if (hiddenSet.has(hkey(it.title))) return false; const c = clusterItems([it], taken); if (!c.length) return false; taken.push(c[0]); out.push(c[0]); return true; };
+    const take = it => { if (!showable(it)) return false; const c = clusterItems([it], taken); if (!c.length) return false; taken.push(c[0]); out.push(c[0]); return true; };
     if (id === "rivals") {
       // One story per rival first, so the section shows several companies.
       const used = new Set();
@@ -353,6 +353,8 @@ const reg = it => REG.push(it) - 1;
 const HIDE = "dossier.hidden.v1";
 const hiddenSet = (() => { try { return new Set(JSON.parse(localStorage.getItem(HIDE) || "[]")); } catch { return new Set(); } })();
 const hkey = t => String(t || "").toLowerCase().slice(0, 70);
+// Shown only if not hidden by the reader and still a real headline once cleaned (never a lone "Review").
+const showable = it => !hiddenSet.has(hkey(it.title)) && W.headlineOk(W.cleanTitle(it.title));
 // Company names in headlines are set in bold: rivals, the reader's company, competitors and clients.
 let nameRe = null, nameKey = "";
 // Company names in headlines are set in bold: the reader's rivals and clients, well-known companies,
@@ -398,7 +400,7 @@ function vipRe() {
   return VIP_RE;
 }
 // Trending: names that several different stories in today's top news mention. Worked out fresh on every load.
-const NOT_NAMES = new Set("The A An In On At For To Of And Or But With From By As Is Are Was Be After Before Over Under Into About Amid New News Live Latest Update Watch Video Why How What When Where Who Which This That These Here There Says Said Report Reports Exclusive Breaking Opinion Analysis Explained Top Big First Last Next Day Week Month Year Today Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec India Indian US UK PM CEO Govt Government Minister Market Markets Stocks Stock Shares Sensex Nifty".split(" "));
+const NOT_NAMES = new Set("Review Reviews Analysis Perspective Opinion Commentary Editorial Column Essay Interview Explainer Explained Exclusive Breaking Insight Factbox Podcast The A An In On At For To Of And Or But With From By As Is Are Was Be After Before Over Under Into About Amid New News Live Latest Update Watch Video Why How What When Where Who Which This That These Here There Says Said Report Reports Exclusive Breaking Opinion Analysis Explained Top Big First Last Next Day Week Month Year Today Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec India Indian US UK PM CEO Govt Government Minister Market Markets Stocks Stock Shares Sensex Nifty".split(" "));
 function findTrending(items) {
   const cut = Date.now() - 36 * 36e5, count = new Map();
   items.filter(i => (i.time || 0) >= cut).forEach(it => {
@@ -703,7 +705,7 @@ const DESK_TINT = { top: "var(--accent)", rivals: "#8a1f2b", people: "#6b4e9b", 
 const ageTxt = t => { const m = Math.round((Date.now() - (t || 0)) / 6e4); return m < 60 ? `${Math.max(1, m)} min` : m < 1440 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} d`; };
 function renderFront() {
   const box = $("frontNews"); if (!box) return;
-  const f = frontFilter.toLowerCase(), has = it => !hiddenSet.has(hkey(it.title)) && (!f || it.title.toLowerCase().includes(f));
+  const f = frontFilter.toLowerCase(), has = it => showable(it) && (!f || it.title.toLowerCase().includes(f));
   let secs = frontSecs.map(x => ({ ...x, items: x.items.filter(has) }));
   const all = secs.flatMap(x => x.items.map(it => ({ ...it, secId: x.id, secTitle: x.title })));
   // The lead is the story the most outlets are covering in the last 12 hours, so it really is the biggest one.
@@ -725,7 +727,7 @@ function renderFront() {
     </section>`).join("")
     + `<p class="meta front-upd" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())}</p>`;
   const rail = $("sLatest");
-  if (rail) rail.innerHTML = frontCache.filter(it => !hiddenSet.has(hkey(it.title))).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8).map(it => `<li><time class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(ageTxt(it.time))}</time><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></li>`).join("");
+  if (rail) rail.innerHTML = frontCache.filter(it => showable(it)).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8).map(it => `<li><time class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(ageTxt(it.time))}</time><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></li>`).join("");
 }
 function featHtml(it) {
   const i = reg(it), age = Date.now() - (it.time || 0);
