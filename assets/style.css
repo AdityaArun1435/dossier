@@ -1098,3 +1098,9 @@ body:has(#tabs[hidden]){padding-bottom:calc(28px + var(--safe-b))}
   .mrefresh:not([hidden]){display:grid}
   .refbar{display:none}
 }
+
+/* What Dossier has learned (profile page) */
+.learn { list-style: none; margin: 12px 0 0; padding: 0; }
+.learn li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.learn li > span:first-child { flex: 1 1 240px; }
+.learn .btnrow { margin: 0; gap: 6px; }

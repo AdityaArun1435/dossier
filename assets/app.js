@@ -8,6 +8,8 @@ import * as LAB from "./lab.js";
 import * as W from "./watch.js";
 import { COMPANIES } from "./companies.js";
 import { clusterItems, storyWords, sameStory } from "./cluster.js";
+import * as L from "./learn.js";
+import { bets, parseBets, betText } from "./bets.js";
 const ownWord = name => String(name || "").toLowerCase().replace(/\b(ltd|limited|pvt|private|inc|corp|corporation|india|the|and)\b/g, "").replace(/[^a-z0-9]/g, "");
 
 // ---------- small helpers ----------
@@ -89,7 +91,7 @@ function legacyCopy(text) {
 const NEWS_TTL = 15 * 60 * 1000;
 const MAX_PEOPLE = 24;
 // Bump when the shape or quality of saved news changes, so copies saved by older versions are ignored.
-const CACHE_V = "v39:";
+const CACHE_V = "v40:";
 try { Object.keys(sessionStorage).filter(x => /^(desk:|watch:|v\d+:)/.test(x) && !x.startsWith(CACHE_V)).forEach(x => sessionStorage.removeItem(x)); } catch {}
 // Every news request on the page shares four lanes, so a full front page doesn't trip Google's rate limit.
 let newsLanes = 4; const newsQueue = [];
@@ -166,7 +168,7 @@ async function fetchDesk(id, force) {
   groups.forEach(g => g.items.sort((x, y) => (y.time || 0) - (x.time || 0)));
   // Within a desk, an event appears once, in the first section that found it; other outlets' versions become "more sources".
   const kept = [];
-  groups.forEach(g => { g.items = clusterItems(g.items.filter(i => !hiddenSet.has(hkey(i.title))), kept); kept.push(...g.items); });
+  groups.forEach(g => { g.items = clusterItems(g.items.filter(i => !unwanted(i)), kept); kept.push(...g.items); });
   const res = { at: Date.now(), groups, failed: groups.some(g => g.error) };
   // A desk with failed searches isn't kept, so the next visit asks again instead of showing an empty page.
   if (!res.failed && groups.some(g => g.items.length)) { memo[k] = res; try { sessionStorage.setItem(k, JSON.stringify(res)); } catch {} }
@@ -193,7 +195,57 @@ const forPrompt = items => items.map(i => ({ ...i, when: timeAgo(i.time) }));
 
 // Front page: take the freshest few from each desk, in a fixed editorial order.
 // The rivals list: Competitor Watch if set, otherwise the competitors from the profile.
-const watchList = () => (profile.watch || []).length ? profile.watch : (profile.competitors || []).map(name => ({ name, site: "", ticker: "" }));
+const ownWatch = () => (profile.watch || []).length ? profile.watch : (profile.competitors || []).map(name => ({ name, site: "", ticker: "" }));
+// Companies the reader is up against on what they're working on now are tracked as rivals too.
+const watchList = () => {
+  const own = ownWatch(), have = new Set(own.flatMap(c => W.names(c)).map(n => n.toLowerCase()));
+  const extra = bets(profile).flatMap(b => b.rivals).filter(n => !have.has(n.toLowerCase()) && have.add(n.toLowerCase())).map(name => ({ name, site: siteFor(name) || "", ticker: "", bet: true }));
+  return [...own, ...extra].slice(0, W.WATCH_MAX + 6);
+};
+// What the reader has opened and hidden on this device, and what they asked to leave out.
+let learnSig = (() => { const v = load(L.KEY, null); return v && v.t ? v : L.empty(); })();
+const saveLearn = () => store(L.KEY, learnSig);
+const followTerms = () => L.followed(profile, ownWatch().flatMap(c => W.names(c)));
+const storyTitle = el => { const a = el && el.querySelector(".sb a, h2 a, h3 a"); return a ? a.textContent.trim() : ""; };
+// Stop following something everywhere it appears in the profile.
+function dropFollow(term) {
+  const t = String(term || "").toLowerCase(), same = x => String(x || "").replace(/\s*\(.*$/, "").trim().toLowerCase() === t;
+  const pr = parseBets(profile.priorities).map(b => ({ ...b, rivals: b.rivals.filter(x => !same(x)), words: b.words.filter(x => !same(x)) }));
+  const watch = (profile.watch || []).filter(c => !W.names(c).some(same));
+  setProfile({ ...profile, watch, competitors: (profile.competitors || []).filter(x => !same(x)), clients_or_partners: (profile.clients_or_partners || []).filter(x => !same(x)),
+    people: (profile.people || []).filter(x => !same(x)), sector_keywords: (profile.sector_keywords || []).filter(x => !same(x)), priorities: pr.map(betText) });
+}
+function addFollow(term, as) {
+  if (as === "watch") {
+    const own = ownWatch(); if (own.length >= W.WATCH_MAX) { toast(`You already watch ${W.WATCH_MAX} rivals. Remove one first.`); return; }
+    saveWatch([...own, { name: term, site: siteFor(term) || "", ticker: "" }]);
+  } else setProfile({ ...profile, sector_keywords: [...(profile.sector_keywords || []), term].slice(0, 12) });
+}
+// Opening a story counts once per session.
+const opened = new Set();
+const noteOpen = e => {
+  const a = e.target.closest && e.target.closest("a[target=_blank]"); if (!a || a.closest(".srcs, .lead-more")) return;
+  const box = a.closest(".story, .lead, .feat"); if (!box || !profile) return;
+  const t = storyTitle(box); if (!t || opened.has(t)) return;
+  opened.add(t); learnSig = L.record(learnSig, "open", t, box.dataset.l || "", followTerms()); saveLearn();
+};
+view.addEventListener("click", noteOpen);
+view.addEventListener("auxclick", noteOpen);
+// The learned section on the profile page, and the count shown on the front page.
+const learnSuggest = () => L.suggestions(learnSig, followTerms(), profile);
+function learnedHtml() {
+  const sug = learnSuggest();
+  const top = Object.keys(learnSig.s).filter(k => L.sectionScore(learnSig, k) > 0).sort((a, b) => bySection(a, b)).slice(0, 4);
+  const rows = [
+    ...sug.drop.map(d => { const v = learnSig.t[d.term] || [0, 0]; return `<li><span>You hid ${v[1]} stories about <b>${esc(d.term)}</b>${v[0] ? ` and opened ${v[0]}` : " and opened none"}.</span><span class="btnrow"><button class="btn small" data-act="learndrop" data-term="${esc(d.term)}">Stop following</button><button class="btn small ghost" data-act="learnno" data-key="${esc(`drop:${d.term}`)}">Keep it</button></span></li>`; }),
+    ...sug.add.map(d => `<li><span><b>${esc(d.term)}</b> was in ${d.count} stories you opened.</span><span class="btnrow"><button class="btn small" data-act="learnadd" data-as="watch" data-term="${esc(d.term)}">Add as rival</button><button class="btn small ghost" data-act="learnadd" data-as="keyword" data-term="${esc(d.term)}">Follow</button><button class="btn small ghost" data-act="learnno" data-key="${esc(`add:${d.term}`)}">No</button></span></li>`)];
+  return `${top.length ? `<p class="meta">Sections you read most move up: ${top.map(esc).join(", ")}.</p>` : ""}
+    ${rows.length ? `<ul class="learn">${rows.join("")}</ul>` : `<p class="meta">Nothing to suggest yet. As you open and hide stories, the sections you read move up, stories about things you keep hiding sink, and names that keep turning up in what you open are suggested here.</p>`}`;
+}
+const unwanted = it => hiddenSet.has(hkey(it.title)) || L.avoided(it.title, profile && profile.avoid);
+// Stories about things the reader keeps hiding sink to the bottom; sections they read rise.
+const sinkTired = (items, terms = followTerms()) => { const keep = [], sink = []; items.forEach(it => (L.demoted(learnSig, it.title, terms) ? sink : keep).push(it)); return [...keep, ...sink]; };
+const bySection = (a, b) => L.sectionScore(learnSig, b) - L.sectionScore(learnSig, a);
 const deskTitle = id => ({ top: "Top stories", rivals: "Your rivals", people: "People & moves", industry: `Your industry`, economy: "Economy & markets", tech: "Tech & AI", city: profile.city || "Your city" })[id];
 const deskHref = id => id === "rivals" ? "#watch" : id === "top" ? "#desk-economy" : `#desk-${id}`;
 // Rivals read newest first; weak stories are already filtered out by relevance.
@@ -219,8 +271,8 @@ async function frontSections(force) {
   const mix = [["top", 5], ...frontMix(profile.lensRole).filter(([id]) => id !== "rivals" || watchList().length)];
   const data = {}, failed = new Set();
   await Promise.all(mix.map(async ([id]) => {
-    data[id] = id === "rivals" ? await fetchWatch(force).then(r => rankRivals(r.items)).catch(() => [])
-      : await fetchDesk(id, force).then(r => { if (r.failed && !r.groups.some(g => g.items.length)) failed.add(id); return r.groups.map(g => [...g.items]); }).catch(() => { failed.add(id); return []; });
+    data[id] = id === "rivals" ? await fetchWatch(force).then(r => sinkTired(rankRivals(r.items))).catch(() => [])
+      : await fetchDesk(id, force).then(r => { if (r.failed && !r.groups.some(g => g.items.length)) failed.add(id); return [...r.groups].sort((a, b) => bySection(a.label, b.label)).map(g => sinkTired([...g.items])); }).catch(() => { failed.add(id); return []; });
   }));
   const taken = [], picks = {};
   // Claim in priority order so a story goes to its proper home, then show in the role's order.
@@ -229,7 +281,7 @@ async function frontSections(force) {
     const entry = mix.find(m => m[0] === id); if (!entry) return;
     const n = entry[1], out = [];
     // One event, one row across the whole front page.
-    const take = it => { if (hiddenSet.has(hkey(it.title))) return false; const c = clusterItems([it], taken); if (!c.length) return false; taken.push(c[0]); out.push(c[0]); return true; };
+    const take = it => { if (unwanted(it)) return false; const c = clusterItems([it], taken); if (!c.length) return false; taken.push(c[0]); out.push(c[0]); return true; };
     if (id === "rivals") {
       // One story per rival first, so the section shows several companies.
       const used = new Set();
@@ -445,7 +497,7 @@ const loadLeaders = () => leadersP = leadersP || getJSON("/data/leaders.json").t
 function leadHtml(it, related = []) {
   const i = reg(it), age = Date.now() - (it.time || 0), outlets = (it.more || []).length + 1;
   const more = [...related.map(r => ({ t: W.cleanTitle(r.title), link: r.link, src: r.source, time: r.time })), ...(it.more || []).slice(0, Math.max(0, 4 - related.length)).map(m => ({ t: `Read it on ${m.source}`, link: m.link, src: "", time: m.time }))].slice(0, 4);
-  return `<article class="lead" style="--dc0:${DESK_TINT[it.secId] || "var(--accent)"}">
+  return `<article class="lead" data-l="${esc(it.label || it.deskName || "")}" style="--dc0:${DESK_TINT[it.secId] || "var(--accent)"}">
     <div class="lead-main">
       <div class="lead-txt">
         <div class="lead-top"><span class="${age < 36e5 ? "live" : "ago"}">${esc(ageTxt(it.time).replace(/^(\d+) (min|hr)$/, (m, n, u) => `${n} ${u}${n === "1" ? "" : "s"}`).toUpperCase())} AGO</span><span class="kicker">${esc(it.secTitle || it.deskName || "Top story")}</span></div>
@@ -465,7 +517,7 @@ function storyLi(it, showDesk, hidden, thumb) {
   const co = it.company && it.ci != null ? (watchList()[it.ci] || {}).site || siteFor(it.company) : "";
   const tco = co ? "" : titleSite(it.title);
   const kick = showDesk || it.why ? `<div class="kicker">${showDesk ? `<span class="${it.company ? "kco" : ""}">${co ? logo(co, 18) : ""}${esc(it.deskName || it.label)}</span>` : ""}${it.why ? `<span class="tag">${esc(it.why)}</span>` : ""}</div>` : "";
-  return `<li class="story"${hidden ? " hidden" : ""}>
+  return `<li class="story" data-l="${esc(it.label || it.deskName || "")}"${hidden ? " hidden" : ""}>
     <button class="hide-x" data-act="hide" data-k="${esc(hkey(it.title))}" aria-label="Hide this story" title="Hide this story">×</button>
     ${kick}
     <div class="sb"><h4>${tco ? logo(tco, 18) : ""}<a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h4>${thumb ? pic(it, "thumb") : ""}</div>
@@ -531,7 +583,7 @@ PAGES.setup = () => `
     <li><h4>Get your LinkedIn profile</h4>
       <div class="how"><b>On a computer:</b> open your LinkedIn profile, tap <b>More</b> (or <b>Resources</b>), then <b>Save to PDF</b>.</div>
       <div class="how"><b>On a phone:</b> take 2 or 3 screenshots of your LinkedIn profile: the top, About and Experience.</div></li>
-    <li><h4>Let your AI read it</h4><p>We copy a setup message and open your AI. Attach the PDF or screenshots, then send.</p>
+    <li><h4>Let your AI read it</h4><p>We copy a setup message and open your AI. Attach the PDF or screenshots, then send. Your AI asks you three quick questions first: what you're working on, what to watch and what to leave out. Your answers are what make the brief yours.</p>
       <button class="btn" data-act="setupgo">Copy message &amp; open<span id="provName">${esc((PROVIDERS.find(p => p.id === prefs.provider) || PROVIDERS[0]).name)}</span></button></li>
     <li><h4>Paste the reply here</h4><p>Your AI replies with a short profile card. Copy all of it and paste below.</p>
       <textarea class="in" id="card" placeholder='{ "name": "...", "role": "...", ... }' aria-label="Profile card from your AI"></textarea>
@@ -703,7 +755,7 @@ const DESK_TINT = { top: "var(--accent)", rivals: "#8a1f2b", people: "#6b4e9b", 
 const ageTxt = t => { const m = Math.round((Date.now() - (t || 0)) / 6e4); return m < 60 ? `${Math.max(1, m)} min` : m < 1440 ? `${Math.round(m / 60)} hr` : `${Math.round(m / 1440)} d`; };
 function renderFront() {
   const box = $("frontNews"); if (!box) return;
-  const f = frontFilter.toLowerCase(), has = it => !hiddenSet.has(hkey(it.title)) && (!f || it.title.toLowerCase().includes(f));
+  const f = frontFilter.toLowerCase(), has = it => !unwanted(it) && (!f || it.title.toLowerCase().includes(f));
   let secs = frontSecs.map(x => ({ ...x, items: x.items.filter(has) }));
   const all = secs.flatMap(x => x.items.map(it => ({ ...it, secId: x.id, secTitle: x.title })));
   // The lead is the story the most outlets are covering in the last 12 hours, so it really is the biggest one.
@@ -723,13 +775,14 @@ function renderFront() {
       <div class="sec-h"><h3 id="fs-${sec.id}"><a href="${deskHref(sec.id)}">${esc(sec.title)}<span aria-hidden="true"> ›</span></a></h3></div>
       ${sec.items.length ? `${featHtml(sec.items[0])}${sec.items.length > 1 ? `<ul class="stories grid2">${sec.items.slice(1).map(it => storyLi(it, true, false, false)).join("")}</ul>` : ""}` : `<p class="empty">Couldn't reach the news feed for this section. <button class="linkbtn" data-act="refresh">Try again</button></p>`}
     </section>`).join("")
-    + `<p class="meta front-upd" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())}</p>`;
+    + `<p class="meta front-upd" style="margin-top:8px">Updated ${esc(timeAgo(Date.now()))}. ${esc(liveStats())}</p>`
+    + (() => { const s = learnSuggest(), n = s.drop.length + s.add.length; return n ? `<p class="note">Dossier has ${n} suggestion${n > 1 ? "s" : ""} from what you read and hide. <a href="#profile">Review</a></p>` : ""; })();
   const rail = $("sLatest");
-  if (rail) rail.innerHTML = frontCache.filter(it => !hiddenSet.has(hkey(it.title))).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8).map(it => `<li><time class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(ageTxt(it.time))}</time><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></li>`).join("");
+  if (rail) rail.innerHTML = frontCache.filter(it => !unwanted(it)).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8).map(it => `<li><time class="${Date.now() - (it.time || 0) < 36e5 ? "tnew" : ""}">${esc(ageTxt(it.time))}</time><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></li>`).join("");
 }
 function featHtml(it) {
   const i = reg(it), age = Date.now() - (it.time || 0);
-  return `<article class="feat">${pic(it, "feat-img")}<div class="feat-txt">
+  return `<article class="feat" data-l="${esc(it.label || it.deskName || "")}">${pic(it, "feat-img")}<div class="feat-txt">
     <div class="kicker">${esc(it.deskName || it.label || "")}${it.why ? ` <span class="tag">${esc(it.why)}</span>` : ""}</div>
     <h3><a href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${boldNames(esc(W.cleanTitle(it.title)))}</a></h3>
     <div class="row"><span class="meta src-l">${it.site ? logo(it.site, 16) : ""}${esc(it.source)} · <span class="${age < 36e5 ? "tnew" : ""}">${esc(timeAgo(it.time))}</span>${(it.more || []).length ? ` · ${it.more.length + 1} outlets` : ""}</span><button class="why" data-act="story" data-i="${i}">${forUs()} →</button></div>
@@ -904,7 +957,8 @@ async function fillDesk(id, force) {
   // People with no news this month are listed once at the end, not as empty sections.
   const quiet = res.groups.filter(g => g.person && !g.items.length && !g.error).map(g => g.label);
   // Only sections with news are shown; a search that found nothing just isn't listed.
-  const shown = res.groups.filter(g => g.items.length || (g.error && !res.groups.some(x => x.items.length)));
+  const terms = followTerms();
+  const shown = res.groups.filter(g => g.items.length || (g.error && !res.groups.some(x => x.items.length))).map(g => ({ ...g, items: sinkTired(g.items, terms) })).sort((a, b) => bySection(a.label, b.label));
   box.innerHTML = shown.map(g => `
     <div class="section-title"><h3>${esc(g.label)}</h3>${g.person ? `<button data-act="person" data-who="${esc(g.person)}">What are they up to?</button>` : ""}</div>
     ${g.items.length ? (() => { const cap = g.person ? 3 : 4; return `<ul class="stories">${g.items.map((it, k) => storyLi(it, false, k >= cap, isWide() && k === 0)).join("")}</ul>${g.items.length > cap ? `<button class="linkbtn" data-act="more">Show ${g.items.length - cap} more</button>` : ""}`; })()
@@ -1748,6 +1802,8 @@ PAGES.profile = () => `
   <div class="section-title"><h3>Presenting</h3></div>
   <label class="toggle"><input type="checkbox" data-act="mask" ${prefs.mask ? "checked" : ""}> <span>Hide figures on screen (blurs numbers until you turn it off)</span></label>
   <div class="section-title"><h3>Default brief length</h3></div><div style="margin-top:12px">${lenSeg()}</div>
+  <div class="section-title"><h3>What Dossier has learned</h3>${Object.keys(learnSig.s).length ? `<button data-act="learnreset">Forget</button>` : ""}</div>
+  ${learnedHtml()}
   <div class="section-title"><h3>What Dossier knows</h3></div>
   ${editForm()}
   <div class="section-title"><h3>Your activity on this device</h3><button data-act="clearlog">Clear</button></div>
@@ -1821,6 +1877,7 @@ function editForm(setupMode) {
     <label class="f" for="f_${k}">${esc(label)}</label>
     ${type === "watch" ? `<div class="wchips" id="formChips">${wchipsHtml(p[k])}</div><button type="button" class="btn small ghost" data-act="watchform" style="margin-top:8px">Add or remove rivals</button><textarea class="in" id="f_${k}" name="${k}" hidden>${esc(W.watchText(p[k]))}</textarea>`
       : type === "list" ? tagboxHtml(k, p[k] || [])
+      : type === "bets" ? `<textarea class="in" id="f_${k}" name="${k}" rows="4" placeholder="Hyderabad discovery lab | Syngene, Sai Life Sciences | discovery chemistry">${esc((p[k] || []).join("\n"))}</textarea><div class="hint">Each one gets its own section in Your Industry, and its rivals join Competitor Watch.</div>`
       : `<input class="in" id="f_${k}" name="${k}" value="${esc(p[k] || "")}" autocomplete="off">`}
     ${type === "list" ? `<div class="hint">${TAG_SEARCH[k] ? "Search, then tap a company to add its stock." : "Type one and press Enter to add it."}</div>` : ""}`).join("")}
     <div class="err" id="editErr" role="alert"></div>
@@ -2325,7 +2382,7 @@ view.addEventListener("click", e => {
   else if (a === "watchone") { const c = watchList()[+b.dataset.ci]; if (c) launch(P.rivalBrief(profile, `${W.names(c).join(" / ")}${c.site ? ` (${c.site})` : ""}`, watchDays), `What ${W.names(c)[0]} has been up to`); }
   else if (a === "watchdays") { watchDays = +b.dataset.d; go(); }
   else if (a === "watchview") { watchView = b.dataset.v; const y = scrollY; go(); scrollTo(0, y); }
-  else if (a === "watchedit") watchEditSheet(W.watchText(watchList()));
+  else if (a === "watchedit") watchEditSheet(W.watchText(ownWatch()));
   else if (a === "watchform") watchEditSheet($("f_watch").value, true);
   else if (a === "watchaifill") launch(P.watchList(profile), "Build my rivals list", "Your AI lists up to 20 rivals, one per line. Copy its reply and paste it into Edit list.");
   else if (a === "watchshare") { copyText(W.importLink(location.origin, profile.watch, profile.company_ticker)); toast("Link copied. Anyone who opens it gets this rivals list.", 4200); }
@@ -2342,7 +2399,17 @@ view.addEventListener("click", e => {
   else if (a === "reportcopy" && !reportText) toast("Still building the report…");
   else if (a === "reportai") launch(P.reportBrief(profile, REPORTS[reportId].name, reportText), REPORTS[reportId].name);
   else if (a === "reportcopy") { copyText(reportText); toast("Report copied as text."); logAct(`Copied ${REPORTS[reportId].name}`); }
-  else if (a === "hide") { hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} const li = b.closest("li"); if (li) li.remove(); if (route === "front") renderFront(); toast("Story hidden.", 5000, { label: "Undo", fn: () => { hiddenSet.delete(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} go(); } }); }
+  else if (a === "hide") {
+    const li = b.closest("li"), t = storyTitle(li), lab = li ? li.dataset.l : "";
+    hiddenSet.add(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {}
+    if (t) { learnSig = L.record(learnSig, "hide", t, lab, followTerms()); saveLearn(); }
+    if (li) li.remove(); if (route === "front") renderFront();
+    toast("Story hidden.", 5000, { label: "Undo", fn: () => { hiddenSet.delete(b.dataset.k); try { localStorage.setItem(HIDE, JSON.stringify([...hiddenSet].slice(-500))); } catch {} if (t) { learnSig = L.record(learnSig, "unhide", t, lab, followTerms()); saveLearn(); } go(); } });
+  }
+  else if (a === "learndrop") { dropFollow(b.dataset.term, b.dataset.where); learnSig = L.dismiss(learnSig, `drop:${b.dataset.term}`); saveLearn(); go(); toast(`Stopped following ${b.dataset.term}.`); }
+  else if (a === "learnadd") { addFollow(b.dataset.term, b.dataset.as); learnSig = L.dismiss(learnSig, `add:${b.dataset.term}`); saveLearn(); go(); toast(b.dataset.as === "watch" ? `${b.dataset.term} added to your rivals.` : `Now following ${b.dataset.term}.`); }
+  else if (a === "learnno") { learnSig = L.dismiss(learnSig, b.dataset.key); saveLearn(); go(); }
+  else if (a === "learnreset") { learnSig = L.empty(); saveLearn(); go(); toast("Dossier has forgotten what you read and hid on this device."); }
   else if (a === "cityf") { expCity = expCity === b.dataset.c ? "" : b.dataset.c; renderExpansion(); }
   else if (a === "more") { b.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => (li.hidden = false)); b.remove(); }
   else if (a === "chip") { const q = $("q"); if (q) { q.value = b.textContent; q.focus(); } }

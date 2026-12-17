@@ -1,6 +1,8 @@
 // Profile: what Dossier knows about the reader. Stored only on their device.
 import { ROLES, guessRole } from "./roles.js";
 import { parseWatch, watchText } from "./watch.js";
+import { parseBets, betText, bets } from "./bets.js";
+export { parseBet, parseBets, betText, bets } from "./bets.js";
 
 export const KEY = "dossier.profile.v1";
 export const PREFS = "dossier.prefs.v1";
@@ -14,6 +16,7 @@ export const FIELDS = [
   ["sector_keywords", "Sector keywords", "list"],
   ["competitors", "Competitors to watch", "list"],
   ["clients_or_partners", "Key clients or partners", "list"],
+  ["priorities", "What you're working on now, one per line: Project | rivals | search words (e.g. Hyderabad discovery lab | Syngene, Sai Life Sciences | discovery chemistry, medicinal chemistry)", "bets"],
   ["people", "People to follow, as Name (Company)", "list"],
   ["city", "City", "text"],
   ["country", "Country", "text"],
@@ -23,7 +26,8 @@ export const FIELDS = [
   ["watch", "Your rivals (up to 20)", "watch"],
   ["stock_tickers", "Other stocks to watch", "list"],
   ["focus", "Topics you care about", "list"],
-  ["lens", "How you think about the business (one line)", "text"]
+  ["lens", "How you think about the business (one line)", "text"],
+  ["avoid", "News to leave out (words or topics, e.g. cricket, crypto)", "list"]
 ];
 export const REQUIRED = ["name", "role", "company", "industry", "city"];
 
@@ -51,7 +55,7 @@ export function normalise(raw) {
   const p = {};
   for (const [k, , type] of FIELDS) {
     const v = raw ? raw[k] : undefined;
-    p[k] = type === "list" ? list(v) : type === "watch" ? parseWatch(Array.isArray(v) ? v.map(x => typeof x === "string" ? x : watchText([x])).join("\n") : v) : String(v ?? "").trim().slice(0, 160);
+    p[k] = type === "list" ? list(v) : type === "bets" ? parseBets(v).map(betText) : type === "watch" ? parseWatch(Array.isArray(v) ? v.map(x => typeof x === "string" ? x : watchText([x])).join("\n") : v) : String(v ?? "").trim().slice(0, 160);
   }
   p.people = p.people.slice(0, 24);
   p.company_ticker = /^[\^A-Za-z0-9.=\-&]{1,24}$/.test(p.company_ticker) ? p.company_ticker.toUpperCase() : "";
@@ -82,7 +86,12 @@ export function parseCard(text) {
 export function setupPrompt() {
   return `I'm setting up Dossier, a private daily briefing app. I have attached my LinkedIn profile as a PDF. If nothing is attached, ask me to attach it or paste my profile text.
 
-Read it and reply with ONLY this JSON card, filled in. No other text.
+Before you write anything else, ask me these three questions in one short message, then wait for my answers:
+1. What are you working on this quarter? (new sites or labs, launches, deals, markets, big hires)
+2. Which clients, deals or companies do you want to watch closely?
+3. What news do you want left out?
+
+Then read my profile and my answers and reply with ONLY this JSON card, filled in. No other text. My answers come first: use them for priorities, clients_or_partners, watch, focus, lens and avoid. If I skip a question, fill that part from my profile (its Projects section often shows what I'm working on).
 
 {
   "name": "my full name",
@@ -93,6 +102,7 @@ Read it and reply with ONLY this JSON card, filled in. No other text.
   "sector_keywords": ["3 to 6 search keywords for my sector"],
   "competitors": ["3 to 6 real competitors of my current company"],
   "clients_or_partners": ["major clients or partners if known, else empty"],
+  "priorities": [{"name": "each thing I'm working on now, in a few words", "rivals": ["the companies I compete with on this specific thing, which may differ from my company's usual rivals"], "keywords": ["2 to 4 news search words for it"]}],
   "people": ["6 to 10 of the most relevant people for me to follow: leaders of my competitors and key clients, regulators or industry body heads in my sector, and notable people in my network. Format each as Name (Company). Only real people in their current roles"],
   "city": "the city I work in",
   "country": "country",
@@ -102,7 +112,8 @@ Read it and reply with ONLY this JSON card, filled in. No other text.
   "watch": ["up to 20 of my company's most relevant competitors worldwide, most important first, each written as 'Name | website domain | Yahoo ticker'. Leave the ticker out if the company is private, e.g. 'Eurofins | eurofins.com | ERF.PA' or 'Tentamus | tentamus.com |'"],
   "stock_tickers": ["Yahoo Finance tickers for my company and listed competitors, e.g. TCS.NS, INFY.NS. Only real listed companies"],
   "focus": ["4 to 6 topics a person in my role should track"],
-  "lens": "one line on what matters most to me in my role"
+  "lens": "one line on what matters most to me in my role",
+  "avoid": ["words or topics I asked to leave out, else empty"]
 }
 
 Use your knowledge and a web search if needed to fill competitors and tickers accurately. Leave a list empty rather than guess.`;
@@ -115,8 +126,10 @@ export function summary(p) {
     p.competitors.length && `Competitors: ${p.competitors.join(", ")}.`,
     p.clients_or_partners.length && `Key clients/partners: ${p.clients_or_partners.join(", ")}.`,
     p.people && p.people.length && `People I follow: ${p.people.join(", ")}.`,
+    p.priorities && p.priorities.length && `Working on now: ${bets(p).map(b => b.rivals.length ? `${b.name} (up against ${b.rivals.join(", ")})` : b.name).join("; ")}.`,
     p.focus.length && `Cares about: ${p.focus.join(", ")}.`,
-    p.lens && `Lens: ${p.lens}.`
+    p.lens && `Lens: ${p.lens}.`,
+    p.avoid && p.avoid.length && `Leave out: ${p.avoid.join(", ")}.`
   ];
   return parts.filter(Boolean).join(" ");
 }

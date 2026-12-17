@@ -1,8 +1,8 @@
 // Offline shell for Dossier. News and markets always come from the network.
-const CACHE = "dossier-v43";
+const CACHE = "dossier-v44";
 const SHELL = ["/", "/index.html", "/assets/style.css", "/assets/app.js", "/assets/profile.js", "/assets/prompts.js",
   "/assets/providers.js", "/assets/desks.js", "/assets/roles.js", "/assets/lab.js", "/assets/watch.js",
-  "/assets/companies.js", "/assets/cluster.js", "/manifest.webmanifest"];
+  "/assets/companies.js", "/assets/cluster.js", "/assets/bets.js", "/assets/learn.js", "/manifest.webmanifest"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

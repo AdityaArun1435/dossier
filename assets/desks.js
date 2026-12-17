@@ -1,5 +1,6 @@
 // The desks and the news searches behind each one, built from the reader's profile.
 import { fieldWords } from "./watch.js";
+import { bets } from "./bets.js";
 
 const or = arr => arr.filter(Boolean).map(s => (/\s/.test(s) ? `"${s}"` : s)).join(" OR ");
 
@@ -92,6 +93,20 @@ export const NEWSROOM = { india_pm: "Modi", india_policymakers: ["Sitharaman", "
   global_ceos: ["Sam Altman", "Elon Musk", "Jensen Huang", "Satya Nadella", "Sundar Pichai"], ai_names: ["OpenAI", "ChatGPT", "Anthropic", "Claude", "Gemini", "DeepSeek"] };
 const anyOf = a => (a || []).map(n => (/\s/.test(n) ? `"${n}"` : n)).join(" OR ");
 
+// What the reader is working on now: each project gets its own section in Your Industry,
+// searched by its own words and the companies they're up against on it.
+export function betSearches(p) {
+  const g = guard(p);
+  return bets(p).flatMap(b => {
+    const words = b.words.slice(0, 4), rivals = b.rivals.slice(0, 6);
+    return [
+      words.length && { q: or(words), days: 14, label: b.name, must: "topic", ...g },
+      rivals.length && { q: `(${rivals.map(n => `"${n}"`).join(" OR ")})${words.length ? "" : ` ${context(p)}`}`, days: 21, label: b.name, must: "topic", ...g }
+    ].filter(Boolean);
+  });
+}
+const betRivals = p => bets(p).flatMap(b => b.rivals);
+
 // Each search: { q, days, label, person? }
 export function searches(id, p) {
   if (/^(region-|deals$|expansion$|talent$)/.test(id)) return toolSearches(id, p);
@@ -107,7 +122,7 @@ export function searches(id, p) {
       // Everyone who matters, found automatically: no list for the reader to keep.
       const g = guard(p), words = industryWords(p), iq = industryQueries(p).slice(0, 3);
       const LEADQ = '(appoints OR appointed OR names OR "new CEO" OR "steps down" OR resigns OR "chief executive" OR "managing director")';
-      const rivals = [...new Set([...(p.watch || []).map(c => String(c.name || "").split("/")[0].trim()), ...(p.competitors || [])].filter(Boolean))];
+      const rivals = [...new Set([...(p.watch || []).map(c => String(c.name || "").split("/")[0].trim()), ...(p.competitors || []), ...betRivals(p)].filter(Boolean))];
       const chunk = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) : o.push([x]), o), []);
       return [
         { q: `${N.india_pm} (visit OR summit OR bilateral OR talks OR deal OR agreement OR meets)`, days: 3, label: "The Prime Minister & India's diplomacy", must: "topic" },
@@ -123,7 +138,7 @@ export function searches(id, p) {
       // When we know what the reader's company actually does, each line of business gets its own section.
       if (p.lines && p.lines.length) {
         const g = guard(p), any = `(${p.lines.slice(0, 2).map(l => `(${l.q})`).join(" OR ")})`;
-        return [...p.lines.map(l => ({ q: l.q, days: 10, label: l.label, must: "topic", ...g })),
+        return [...betSearches(p), ...p.lines.map(l => ({ q: l.q, days: 10, label: l.label, must: "topic", ...g })),
           { q: `${any} India`, days: 10, label: `In ${country}`, must: "topic", ...g },
           { q: `${any} (acquires OR acquisition OR merger OR stake)`, days: 21, label: "Deals in your lines", must: "deal", ...g },
           { q: `${any} (USFDA OR CDSCO OR FSSAI OR regulator OR "warning letter" OR accreditation OR guidelines)`, days: 21, label: "Rules & regulation", must: "topic", ...g }];
@@ -132,6 +147,7 @@ export function searches(id, p) {
       const words = industryWords(p), g = { ...guard(p), field: words };
       const qs = industryQueries(p), any = `(${qs.slice(0, 4).join(" OR ")})`;
       return [
+        ...betSearches(p),
         ...qs.slice(0, 6).map(q => ({ q, days: 10, label: "Sector news", must: "field", ...g })),
         { q: `(${or([ind, ...(p.sector_keywords || []).slice(0, 2)])}) ${country}`, days: 10, label: `In ${country}`, must: "field", ...g },
         { q: `${any} (acquires OR acquisition OR merger)`, days: 21, label: "Deals & funding", must: "deal", ...g },
