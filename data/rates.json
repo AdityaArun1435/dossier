@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-16",
+ "updated": "2026-12-18",
  "note": "Policy rates checked against each central bank's own release. Refreshed weekly.",
  "banks": [
   {
@@ -39,16 +39,16 @@
    "bank": "European Central Bank",
    "short": "ECB",
    "country": "Euro area",
-   "rate": "2.50%",
+   "rate": "2.75%",
    "measure": "Deposit facility rate",
-   "last": "Held on 29 Oct 2026 (hiked Sep)",
-   "dir": "flat",
-   "next": "17 Dec 2026",
-   "stance": "Meeting by meeting",
-   "source": "ECB monetary policy decisions, 29 Oct 2026",
-   "url": "https://ecb.europa.eu/press/pr/date/2026/html/ecb.mp261029~9a493adf17.en.html",
+   "last": "+25 bp on 17 Dec 2026",
+   "dir": "up",
+   "next": "4 Feb 2027",
+   "stance": "Tightening; no commitment to a rate path",
+   "source": "ECB monetary policy decisions, 17 Dec 2026",
+   "url": "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261217~97b834c192.en.html",
    "news": "\"European Central Bank\" OR ECB interest rates",
-   "summary": "Holding at 2.50% since its September hike. Next decision on 17 Dec."
+   "summary": "Raised a quarter point to 2.75% on 17 Dec, its third hike of 2026, effective 23 Dec. Staff see inflation at 3.1% in 2027. Next decision 4 Feb 2027."
   },
   {
    "id": "boe",
@@ -57,14 +57,14 @@
    "country": "United Kingdom",
    "rate": "4.00%",
    "measure": "Bank Rate",
-   "last": "+25 bp on 5 Nov 2026",
-   "dir": "up",
-   "next": "17 Dec 2026",
-   "stance": "Tightening",
-   "source": "BoE Monetary Policy Report, Nov 2026",
-   "url": "https://www.bankofengland.co.uk/monetary-policy-report/2026/November-2026",
+   "last": "Held on 17 Dec 2026 (5–4 vote)",
+   "dir": "flat",
+   "next": "4 Feb 2027",
+   "stance": "Tightening bias; February hike possible",
+   "source": "BoE Monetary Policy Summary, Dec 2026",
+   "url": "https://www.bankofengland.co.uk/monetary-policy-summary-and-minutes/2026/december-2026",
    "news": "\"Bank of England\" interest rates",
-   "summary": "Raised a quarter point to 4.00% on 5 Nov. Next decision on 17 Dec."
+   "summary": "Held at 4.00% on 17 Dec by a 5–4 vote, four members wanting a rise to 4.25%. Says a further increase as soon as February is possible. Next decision 4 Feb 2027."
   },
   {
    "id": "boj",
