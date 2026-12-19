@@ -1,10 +1,10 @@
 {
- "updated": "2026-12-16",
+ "updated": "2026-12-19",
  "note": "Names the news desks search for. Checked weekly by the Saturday refresh, so a new minister, CEO or AI company is picked up without code changes. Trending names are also worked out live from the day's top stories.",
  "india_pm": "Modi",
  "india_policymakers": ["Sitharaman", "Piyush Goyal", "Jaishankar", "RBI Governor", "SEBI chief"],
  "india_business_leaders": ["Mukesh Ambani", "Gautam Adani", "N Chandrasekaran", "Nandan Nilekani", "Kumar Mangalam Birla", "Uday Kotak", "Anand Mahindra"],
  "world_leaders": ["Trump", "Xi Jinping", "Putin", "Merz", "Burnham", "Takaichi", "Lecornu"],
- "global_ceos": ["Sam Altman", "Elon Musk", "Colette Kress", "Satya Nadella", "Sundar Pichai", "Dario Amodei", "Mark Zuckerberg", "John Ternus"],
+ "global_ceos": ["Sam Altman", "Elon Musk", "Jensen Huang", "Satya Nadella", "Sundar Pichai", "Dario Amodei", "Mark Zuckerberg", "John Ternus"],
  "ai_names": ["OpenAI", "ChatGPT", "Anthropic", "Claude", "Gemini", "Meta AI", "Copilot", "DeepSeek", "Grok", "Mistral"]
 }
