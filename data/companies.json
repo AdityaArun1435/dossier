@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-16",
+ "updated": "2026-12-21",
  "note": "Leaders, India presence, labs and customers from each company's own site, annual reports and reputable news. Blank where nothing could be confirmed.",
  "companies": [
   {
@@ -7,7 +7,7 @@
    "site": "alsglobal.com",
    "hq": "Brisbane, Australia",
    "what": "Global testing group. Life Sciences covers pharma, food, environmental and beauty testing; Nuvisan is its pharma CRO/CDMO arm.",
-   "scale": "FY26 revenue A$3.32bn (+10.7%), Life Sciences A$2.03bn; 22,000+ staff",
+   "scale": "FY26 revenue A$3.32bn (+10.7%), Life Sciences A$2.03bn; H1 FY27 revenue A$1.72bn (+3.4%), Life Sciences A$978m (-6.6%); 22,000+ staff",
    "ceo": {
     "name": "Malcolm Deane",
     "title": "CEO and Managing Director"
@@ -35,12 +35,13 @@
     ],
     "note": null
    },
-   "labs": "450+ offices in 70+ countries; new hub labs being built in Lima, Sydney, Bangkok and Prague",
+   "labs": "450+ offices in 70+ countries; new hub labs commissioned in Sydney and Lima, with Bangkok and Prague being built",
    "customers": "Global pharma across discovery and development, plus food, environmental and mining clients",
    "sources": [
     "https://www.alsglobal.com/cs/News-and-publications/2026/05/ALS-Limited-delivers-record-FY26-result",
     "https://www.alsglobal.com/en/News-and-publications/2026/08/ALS-expands-pharmaceutical-chemistry-capabilities-in-India",
-    "https://www.alsglobal.com/en/india"
+    "https://www.alsglobal.com/en/india",
+    "https://www.alsglobal.com/news-and-publications/2026/11/als-delivers-strong-h1-fy27-results-with-double-digit-earnings-growth-and-margin-expansion"
    ],
    "lines": [
     {
@@ -116,7 +117,7 @@
    "site": "vimta.com",
    "hq": "Hyderabad, India",
    "what": "Indian CRO and testing lab: preclinical, clinical BA/BE, cGMP analytical, biologics CRDMO, plus food, environment and E&E testing.",
-   "scale": "FY26 income ₹416 crore (+19.5%); 1,384 staff; Q1 FY27 income ₹113 crore (+13.7%)",
+   "scale": "FY26 income ₹416 crore (+19.5%); 1,384 staff; H1 FY27 income ₹228 crore (+11.8%)",
    "ceo": {
     "name": "Harita Vasireddi",
     "title": "Managing Director"
@@ -152,7 +153,8 @@
    "sources": [
     "https://vimta.com/wp-content/uploads/36th-Annual-Report-2026.pdf",
     "https://www.indianpharmapost.com/news/vimta-labs-posts-strong-q1-fy27-performance-21015",
-    "https://vimta.com/"
+    "https://vimta.com/",
+    "https://www.equitybulls.com/news/378189/vimta-labs-limited-q2-h1-fy27-results"
    ]
   },
   {
@@ -283,7 +285,7 @@
    "name": "Charles River Laboratories",
    "site": "criver.com",
    "hq": "Wilmington, Massachusetts, USA",
-   "what": "Preclinical CRO: research models, discovery and safety assessment, plus microbial QC, biologics testing and CDMO.",
+   "what": "Preclinical CRO: research models, discovery and safety assessment, plus microbial QC and biologics testing. Sold its CDMO and Cell Solutions businesses in May 2026.",
    "scale": "2025 revenue $4.02bn (-0.9%); ~19,700 staff",
    "ceo": {
     "name": "Birgit Girshick",
@@ -311,12 +313,14 @@
     ],
     "note": "India work is mainly microbial QC (Endosafe, Celsis, Accugenix)"
    },
-   "labs": "120+ sites in 20+ countries; about 12 closures or consolidations planned",
+   "labs": "120+ sites in 20+ countries; about 12 closures or consolidations planned. Buying Frontage's bioanalysis and DMPK arm (2 Pennsylvania sites, ~340 staff, ~$470m), due to close H1 2027",
    "customers": "Mostly large biopharma, plus biotech, CROs/CDMOs, academia; no client above 4% of revenue",
    "sources": [
     "https://ir.criver.com/management/birgit-girshick",
     "https://ir.criver.com/news-releases/news-release-details/charles-river-laboratories-announces-fourth-quarter-and-full-14/",
-    "https://backend.www.criver.com/india"
+    "https://backend.www.criver.com/india",
+    "https://www.sec.gov/Archives/edgar/data/0001100682/000095010326017127/dp256497_ex9901.htm",
+    "https://www.sec.gov/Archives/edgar/data/0001100682/000110068226000157/crl-20260926.htm"
    ]
   },
   {
@@ -362,7 +366,7 @@
    "name": "Thermo Fisher Scientific",
    "site": "thermofisher.com",
    "hq": "Waltham, Massachusetts, USA",
-   "what": "Life-science tools plus pharma services: PPD clinical research and Patheon CDMO.",
+   "what": "Life-science tools plus pharma services: PPD clinical research, Patheon CDMO and Clario trial data (bought Mar 2026 for $8.9bn).",
    "scale": "FY2025 revenue $44.6bn; ~100,000 staff",
    "ceo": {
     "name": "Marc Casper",
@@ -395,7 +399,8 @@
    "sources": [
     "https://www.businesswire.com/news/home/20260129692126/en/Thermo-Fisher-Scientific-Reports-Fourth-Quarter-and-Full-Year-2025-Results",
     "https://www.ppd.com/who-we-are/locations/",
-    "https://jobs.thermofisher.com/global/en/india"
+    "https://jobs.thermofisher.com/global/en/india",
+    "https://ir.thermofisher.com/investors/news-events/news/news-details/2026/Thermo-Fisher-Scientific-Completes-Acquisition-of-Clario-Holdings-Inc-/default.aspx"
    ]
   },
   {

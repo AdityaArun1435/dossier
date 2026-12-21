@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-19",
+ "updated": "2026-12-21",
  "note": "Policy rates checked against each central bank's own release. Refreshed weekly.",
  "banks": [
   {
@@ -89,14 +89,14 @@
    "country": "China",
    "rate": "3.00%",
    "measure": "1-year loan prime rate",
-   "last": "Held on 20 Nov 2026 (18th month)",
+   "last": "Held on 21 Dec 2026 (19th month)",
    "dir": "flat",
-   "next": "Monthly fixing, ~21 Dec 2026",
+   "next": "Monthly fixing, 20 Jan 2027",
    "stance": "Accommodative",
-   "source": "Xinhua via China Daily, 20 Nov 2026",
-   "url": "https://www.chinadailyhk.com/hk/article/642965",
+   "source": "China News Service, citing PBoC and NIFC, 21 Dec 2026",
+   "url": "https://www.chinanews.com.cn/cj/2026/12-21/10752180.shtml",
    "news": "China \"loan prime rate\" OR PBOC",
-   "summary": "Unchanged at 3.00% for an 18th month. Next monthly fixing around 21 Dec."
+   "summary": "Unchanged at 3.00% on 21 Dec for a 19th month; the 5-year rate stayed at 3.50%. Next monthly fixing 20 Jan 2027."
   }
  ]
 }
