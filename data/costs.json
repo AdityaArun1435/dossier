@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-08",
+  "updated": "2027-01-01",
   "note": "Reference figures from published reports, each with its source and date. Refreshed monthly.",
   "teamIndex": {
     "label": "Cost of a 100-engineer team, US = 100",
@@ -19,7 +19,7 @@
   },
   "cities": [
     { "c": "Bengaluru", "rent": "₹2,015", "rentNote": "prime, per sq ft a year, +11.5% YoY", "lease": 33.4, "payRise": 10.5, "note": "Largest leasing share; vacancy 13.4%", "source": "Knight Frank via Business Standard, 16 Nov 2026", "url": "https://www.business-standard.com/s/2gAABWm" },
-    { "c": "Hyderabad", "rent": null, "lease": 19.6, "payRise": 9.6, "note": "Leasing up 47% YoY in Jan–Sep; most new supply", "source": "Colliers via Construction World, Q3 2026", "url": "https://www.constructionworld.in/amp/latest-construction-news/real-estate-news/india-office-leasing-rises-7--to-54.4-mn-sq-ft/97909" },
+    { "c": "Hyderabad", "rent": null, "lease": 17.3, "payRise": 9.6, "note": "12.9M sq ft leased in 2026, up 28% YoY; 9M sq ft of new supply, second only to Bengaluru", "source": "Colliers via Siasat (PTI), 23 Dec 2026", "url": "https://www.siasat.com/office-leasing-rises-4pc-in-2026-to-74-5-mn-sq-ft-in-top-7-cities-3606389/" },
     { "c": "Delhi NCR", "rent": "₹4,428", "rentNote": "prime, per sq ft a year", "lease": 18.1, "payRise": 10.25, "note": "Highest prime rent; Gurugram pay close to Bengaluru", "source": "Knight Frank via Business Standard, 16 Nov 2026", "url": "https://www.business-standard.com/s/2gAABWm" },
     { "c": "Mumbai", "rent": "₹4,111", "rentNote": "prime, per sq ft a year", "lease": 12.4, "payRise": null, "note": "BFSI-heavy; vacancy 15.2%", "source": "Knight Frank via Business Standard, 16 Nov 2026", "url": "https://www.business-standard.com/s/2gAABWm" },
     { "c": "Pune", "rent": null, "lease": null, "payRise": 9.6, "note": "Talent cost 20–30% below Bengaluru; GCCs take ~65% of leasing", "source": "Wisemonk, 3 Jun 2026", "url": "https://www.wisemonk.io/blogs/india-cost-to-talent-advantage" },
@@ -33,6 +33,7 @@
   "facts": [
     { "t": "Software engineers average ₹8.93 lakh a year in India; juniors ₹5.48 lakh, seniors ₹12.97 lakh, principals ₹16.52 lakh.", "source": "Indeed India, 23 Nov 2026", "url": "https://in.indeed.com/salaries/software-engineer-Salaries" },
     { "t": "India office gross leasing hit a record 61.06M sq ft in January–September 2026.", "source": "JLL India, Q3 2026", "url": "https://www.jll.com/en-in/newsroom/indias-office-gross-leasing-hits-a-record" },
+    { "t": "Grade A office leasing in the top seven cities hit a record 74.5M sq ft in 2026, up 4%; flex operators took a record 17.9M sq ft while new supply fell 9%.", "source": "Colliers via Business Standard, 23 Dec 2026", "url": "https://www.business-standard.com/industry/news/india-office-leasing-2026-grade-a-office-space-demand-colliers-126122300160_1.html" },
     { "t": "GCCs leased 9.1M sq ft in Q3, 42% of all office leasing.", "source": "Cushman & Wakefield via Construction World, Q3 2026", "url": "https://www.constructionworld.in/amp/latest-construction-news/real-estate-news/india-office-absorption-rises-26-per-cent-in-q3/98792" },
     { "t": "India hosts 2,117 GCCs with 2.36M staff, including 250,000+ AI/ML professionals.", "source": "Zinnov, 11 May 2026", "url": "https://zinnov.com/?p=32403" },
     { "t": "62% of Indian companies budget raises above 9%; attrition has risen to 18%.", "source": "Aon via People Matters, Oct 2026", "url": "https://www.peoplematters.in/news/business/indian-companies-project-91percent-salary-hikes-in-2027-up-from-9percent-in-2026-52751" }
